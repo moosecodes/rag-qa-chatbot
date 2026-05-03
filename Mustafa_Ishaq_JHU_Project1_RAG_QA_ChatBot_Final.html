@@ -3,7 +3,7 @@
 <html lang="en">
 <head><meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-<title>Mustafa_Ishaq_JHU_Project1_RAG_QA_ChatBot_Submission</title><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.1.10/require.min.js"></script>
+<title>Mustafa_Ishaq_JHU_Project1_RAG_QA_ChatBot_Final</title><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.1.10/require.min.js"></script>
 <style type="text/css">
     pre { line-height: 125%; }
 td.linenos .normal { color: inherit; background-color: transparent; padding-left: 5px; padding-right: 5px; }
@@ -7540,16 +7540,15 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [1]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Installing the required libraries</span>
-<span class="c1"># !pip install -q pip install openai==1.66.3 tiktoken==0.9.0 pypdf==5.4.0 langchain==0.3.20 langchain-community==0.3.19 langchain-chroma==0.2.2 langchain-openai==0.3.9 chromadb==0.6</span>
 
 <span class="err">!</span><span class="n">pip</span> <span class="o">-</span><span class="n">q</span> <span class="n">install</span> <span class="n">openai</span><span class="o">==</span><span class="mf">1.66.3</span> <span class="n">tiktoken</span><span class="o">==</span><span class="mf">0.9.0</span> <span class="n">pypdf</span><span class="o">==</span><span class="mf">5.4.0</span> \
 <span class="n">langchain</span><span class="o">==</span><span class="mf">0.3.20</span> <span class="n">langchain</span><span class="o">-</span><span class="n">community</span><span class="o">==</span><span class="mf">0.3.19</span> \
 <span class="n">langchain</span><span class="o">-</span><span class="n">chroma</span><span class="o">==</span><span class="mf">0.2.2</span> <span class="n">langchain</span><span class="o">-</span><span class="n">openai</span><span class="o">==</span><span class="mf">0.3.9</span> \
-<span class="n">chromadb</span><span class="o">==</span><span class="mf">0.6.3</span>
+<span class="n">chromadb</span><span class="o">==</span><span class="mf">0.6.3</span> <span class="n">numpy</span><span class="o">==</span><span class="mf">1.26.4</span> <span class="n">pandas</span><span class="o">==</span><span class="mf">2.2.2</span>
 
 <span class="nb">print</span><span class="p">(</span><span class="s2">"Installation complete."</span><span class="p">)</span>
 </pre></div>
@@ -7586,7 +7585,7 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [2]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Core Python</span>
@@ -7652,7 +7651,7 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [3]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">logging</span>
@@ -7681,7 +7680,7 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [4]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="n">drive</span><span class="o">.</span><span class="n">mount</span><span class="p">(</span><span class="s1">'/content/drive'</span><span class="p">)</span>
@@ -7719,14 +7718,21 @@ a.anchor-link {
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [5]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Set up the OpenAI API Key</span>
-<span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">"OPENAI_API_KEY"</span><span class="p">]</span> <span class="o">=</span> <span class="n">userdata</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"OPENAI_API_KEY"</span><span class="p">)</span>
+
+<span class="c1"># os.environ["OPENAI_API_KEY"] = userdata.get("OPENAI_API_KEY")</span>
+<span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">"GL_API_KEY"</span><span class="p">]</span> <span class="o">=</span> <span class="n">userdata</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"GL_API_KEY"</span><span class="p">)</span>
+
+<span class="c1"># openai_client = OpenAI(</span>
+<span class="c1">#     api_key=os.environ.get("OPENAI_API_KEY"),</span>
+<span class="c1">#     base_url="https://aibe.mygreatlearning.com/openai/v1"</span>
+<span class="c1"># )</span>
 
 <span class="n">openai_client</span> <span class="o">=</span> <span class="n">OpenAI</span><span class="p">(</span>
-    <span class="n">api_key</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"OPENAI_API_KEY"</span><span class="p">),</span>
+    <span class="n">api_key</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"GL_API_KEY"</span><span class="p">),</span>
     <span class="n">base_url</span><span class="o">=</span><span class="s2">"https://aibe.mygreatlearning.com/openai/v1"</span>
 <span class="p">)</span>
 
@@ -7736,7 +7742,7 @@ a.anchor-link {
 <span class="n">model_name</span> <span class="o">=</span> <span class="s1">'gpt-4o-mini'</span>
 
 <span class="c1"># Confirm API key is loaded</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"OpenAI API key loaded successfully"</span> <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"OPENAI_API_KEY"</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"API key not found"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"OpenAI API key loaded successfully"</span> <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"GL_API_KEY"</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"API key not found"</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
@@ -7751,6 +7757,46 @@ a.anchor-link {
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
 <pre>https://aibe.mygreatlearning.com/openai/v1/
 OpenAI API key loaded successfully
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [6]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-python"><pre><span></span><span class="k">try</span><span class="p">:</span>
+    <span class="n">response</span> <span class="o">=</span> <span class="n">openai_client</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+        <span class="n">model</span><span class="o">=</span><span class="n">model_name</span><span class="p">,</span>
+        <span class="n">messages</span><span class="o">=</span><span class="p">[</span>
+            <span class="p">{</span><span class="s2">"role"</span><span class="p">:</span> <span class="s2">"user"</span><span class="p">,</span> <span class="s2">"content"</span><span class="p">:</span> <span class="s2">"Hello, what is your name?"</span><span class="p">}</span>
+        <span class="p">],</span>
+        <span class="n">max_tokens</span><span class="o">=</span><span class="mi">10</span>
+    <span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"API Call Successful!"</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Response: </span><span class="si">{</span><span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">content</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"API Call Failed: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"Please check your OpenAI API key and base_url configuration."</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>API Call Successful!
+Response: Hello! I’m an AI language model created by
 </pre>
 </div>
 </div>
@@ -7783,7 +7829,7 @@ OpenAI API key loaded successfully
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [7]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Set the Google Drive location of the PDF</span>
@@ -7815,7 +7861,7 @@ OpenAI API key loaded successfully
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [8]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="n">doc_lengths</span> <span class="o">=</span> <span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">doc</span><span class="o">.</span><span class="n">page_content</span><span class="p">)</span> <span class="k">for</span> <span class="n">doc</span> <span class="ow">in</span> <span class="n">docs</span><span class="p">]</span>
@@ -7882,7 +7928,7 @@ Alberto Ferrari and Marco Russo
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [9]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Test for optimal chunk size and overlap</span>
@@ -7935,9 +7981,9 @@ Alberto Ferrari and Marco Russo
 </div>
 <div class="jp-OutputArea jp-Cell-outputArea">
 <div class="jp-OutputArea-child jp-OutputArea-executeResult">
-<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[ ]:</div>
+<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[9]:</div>
 <div class="jp-RenderedHTMLCommon jp-RenderedHTML jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/html" tabindex="0">
-<div class="colab-df-container" id="df-711b32a7-bc55-41d8-9c09-db999d0908ec">
+<div class="colab-df-container" id="df-9137a156-72b6-4bc6-97a8-8d84cbf41cbc">
 <div>
 <style scoped="">
     .dataframe tbody tr th:only-of-type {
@@ -8031,7 +8077,7 @@ Alberto Ferrari and Marco Russo
 </div>
 <div class="colab-df-buttons">
 <div class="colab-df-container">
-<button class="colab-df-convert" onclick="convertToInteractive('df-711b32a7-bc55-41d8-9c09-db999d0908ec')" style="display:none;" title="Convert this dataframe to an interactive table.">
+<button class="colab-df-convert" onclick="convertToInteractive('df-9137a156-72b6-4bc6-97a8-8d84cbf41cbc')" style="display:none;" title="Convert this dataframe to an interactive table.">
 <svg height="24px" viewbox="0 -960 960 960" xmlns="http://www.w3.org/2000/svg">
 <path d="M120-120v-720h720v720H120Zm60-500h600v-160H180v160Zm220 220h160v-160H400v160Zm0 220h160v-160H400v160ZM180-400h160v-160H180v160Zm440 0h160v-160H620v160ZM180-180h160v-160H180v160Zm440 0h160v-160H620v160Z"></path>
 </svg>
@@ -8078,12 +8124,12 @@ Alberto Ferrari and Marco Russo
   </style>
 <script>
       const buttonEl =
-        document.querySelector('#df-711b32a7-bc55-41d8-9c09-db999d0908ec button.colab-df-convert');
+        document.querySelector('#df-9137a156-72b6-4bc6-97a8-8d84cbf41cbc button.colab-df-convert');
       buttonEl.style.display =
         google.colab.kernel.accessAllowed ? 'block' : 'none';
 
       async function convertToInteractive(key) {
-        const element = document.querySelector('#df-711b32a7-bc55-41d8-9c09-db999d0908ec');
+        const element = document.querySelector('#df-9137a156-72b6-4bc6-97a8-8d84cbf41cbc');
         const dataTable =
           await google.colab.kernel.invokeFunction('convertToInteractive',
                                                     [key], {});
@@ -8101,7 +8147,7 @@ Alberto Ferrari and Marco Russo
       }
     </script>
 </div>
-<div id="id_695aae7a-2f4f-40c5-97aa-780c73a11ca7">
+<div id="id_3acac77a-7196-4a93-bb32-b0e743acc438">
 <style>
       .colab-df-generate {
         background-color: #E8F0FE;
@@ -8141,7 +8187,7 @@ Alberto Ferrari and Marco Russo
 <script>
       (() => {
       const buttonEl =
-        document.querySelector('#id_695aae7a-2f4f-40c5-97aa-780c73a11ca7 button.colab-df-generate');
+        document.querySelector('#id_3acac77a-7196-4a93-bb32-b0e743acc438 button.colab-df-generate');
       buttonEl.style.display =
         google.colab.kernel.accessAllowed ? 'block' : 'none';
 
@@ -8162,12 +8208,15 @@ Alberto Ferrari and Marco Russo
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [10]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Final chunking configuration selected based on EDA results</span>
-<span class="n">final_chunk_size</span> <span class="o">=</span> <span class="mi">500</span>
-<span class="n">final_chunk_overlap</span> <span class="o">=</span> <span class="mi">50</span>
+<span class="c1"># optimal_chunk_size = 500</span>
+<span class="c1"># optimal_chunk_overlap = 50</span>
+
+<span class="n">final_chunk_size</span><span class="o">=</span><span class="mi">500</span>
+<span class="n">final_chunk_overlap</span><span class="o">=</span><span class="mi">50</span>
 
 <span class="n">text_splitter</span> <span class="o">=</span> <span class="n">RecursiveCharacterTextSplitter</span><span class="o">.</span><span class="n">from_tiktoken_encoder</span><span class="p">(</span>
     <span class="n">encoding_name</span><span class="o">=</span><span class="s2">"cl100k_base"</span><span class="p">,</span>
@@ -8218,7 +8267,7 @@ Sample chunk metadata:
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [11]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Chunk-level EDA for final selected chunks</span>
@@ -8291,7 +8340,7 @@ Maximum tokens in a chunk: 332
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [12]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># define the ChromaDB collection name to store the chunks</span>
@@ -8331,17 +8380,12 @@ Maximum tokens in a chunk: 332
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [13]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Instantiate the OpenAI embedding model</span>
-<span class="c1"># embedding_model = OpenAIEmbeddings(</span>
-<span class="c1">#     model="text-embedding-3-small"</span>
-<span class="c1"># )</span>
-
-<span class="c1"># Instantiate the OpenAI embedding model</span>
 <span class="n">embedding_model</span> <span class="o">=</span> <span class="n">OpenAIEmbeddings</span><span class="p">(</span>
-    <span class="n">api_key</span><span class="o">=</span><span class="n">openai_api_key</span><span class="p">,</span>
+    <span class="n">api_key</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"GL_API_KEY"</span><span class="p">),</span>
     <span class="n">base_url</span> <span class="o">=</span> <span class="s2">"https://aibe.mygreatlearning.com/openai/v1"</span><span class="p">,</span>
     <span class="n">model</span> <span class="o">=</span> <span class="s2">"text-embedding-3-small"</span>
 <span class="p">)</span>
@@ -8392,7 +8436,7 @@ Maximum tokens in a chunk: 332
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [14]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Initialize a persistent Chroma client</span>
@@ -8435,7 +8479,7 @@ Maximum tokens in a chunk: 332
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [15]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Pinging the database client to check if the connection is alive</span>
@@ -8456,7 +8500,7 @@ Maximum tokens in a chunk: 332
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>Heartbeat (ns): 1777714409154278550
+<pre>Heartbeat (ns): 1777818715803344715
 </pre>
 </div>
 </div>
@@ -8478,7 +8522,7 @@ Maximum tokens in a chunk: 332
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [16]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Confirm database is empty / reset database</span>
@@ -8518,7 +8562,7 @@ Database is empty
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [17]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Instantiate a Chroma vector store to store and retrieve document embeddings</span>
@@ -8563,7 +8607,7 @@ Database is empty
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [18]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># confirm collection creation</span>
@@ -8599,11 +8643,11 @@ Collection 'powerbi_pdf_chunks' exists
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [19]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-python"><pre><span></span><span class="c1"># Batch 500 chunks to send to the API at a time, pausing execution for 30 seconds afterward</span>
-<span class="n">batch_size</span> <span class="o">=</span> <span class="mi">500</span>
+<div class="highlight hl-python"><pre><span></span><span class="c1"># Batch 100 chunks to send to the API at a time, pausing execution for 10 seconds afterward</span>
+<span class="n">batch_size</span> <span class="o">=</span> <span class="mi">100</span>
 
 <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">chunks</span><span class="p">),</span> <span class="n">batch_size</span><span class="p">):</span>
     <span class="n">batch</span> <span class="o">=</span> <span class="n">chunks</span><span class="p">[</span><span class="n">i</span><span class="p">:</span><span class="n">i</span> <span class="o">+</span> <span class="n">batch_size</span><span class="p">]</span>
@@ -8615,8 +8659,8 @@ Collection 'powerbi_pdf_chunks' exists
     <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Batch added. Total so far: </span><span class="si">{</span><span class="nb">min</span><span class="p">(</span><span class="n">i</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">batch_size</span><span class="p">,</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">chunks</span><span class="p">))</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">chunks</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
     <span class="k">if</span> <span class="n">i</span> <span class="o">+</span> <span class="n">batch_size</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">chunks</span><span class="p">):</span>
-        <span class="nb">print</span><span class="p">(</span><span class="s2">"Pausing for 30 seconds to avoid rate limits..."</span><span class="p">)</span>
-        <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mi">30</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="s2">"Pausing for 10 seconds to avoid rate limits..."</span><span class="p">)</span>
+        <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mi">10</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
@@ -8629,7 +8673,19 @@ Collection 'powerbi_pdf_chunks' exists
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>Adding batch 1: chunks 0 to 406
+<pre>Adding batch 1: chunks 0 to 99
+Batch added. Total so far: 100/407
+Pausing for 10 seconds to avoid rate limits...
+Adding batch 2: chunks 100 to 199
+Batch added. Total so far: 200/407
+Pausing for 10 seconds to avoid rate limits...
+Adding batch 3: chunks 200 to 299
+Batch added. Total so far: 300/407
+Pausing for 10 seconds to avoid rate limits...
+Adding batch 4: chunks 300 to 399
+Batch added. Total so far: 400/407
+Pausing for 10 seconds to avoid rate limits...
+Adding batch 5: chunks 400 to 406
 Batch added. Total so far: 407/407
 </pre>
 </div>
@@ -8641,7 +8697,7 @@ Batch added. Total so far: 407/407
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [20]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Confirm database has been populated with the collection</span>
@@ -8715,7 +8771,7 @@ Database successfully populated
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [21]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Get the raw Chroma collection from the vector store</span>
@@ -8747,13 +8803,13 @@ Database successfully populated
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
 <pre>=== CRUD Read Summary ===
 Total records: 407
-Peek IDs: ['4dfdac41-e47a-446a-895c-643029e73b45', 'd3da47ac-186e-42d6-aa45-ebd1f475b104']
+Peek IDs: ['d0d391c5-d1c0-4bd4-b3a0-c3c700de777d', '3bebdd4e-41e9-4905-9160-d1802b5c8fd4']
 Sample preview: Introducing
 Microsoft 
 Power BI
 Alberto Ferrari and Marco Russo
 === Collection Get Summary ===
-Retrieved IDs: ['4dfdac41-e47a-446a-895c-643029e73b45', 'd3da47ac-186e-42d6-aa45-ebd1f475b104']
+Retrieved IDs: ['d0d391c5-d1c0-4bd4-b3a0-c3c700de777d', '3bebdd4e-41e9-4905-9160-d1802b5c8fd4']
 Retrieved records: 2
 </pre>
 </div>
@@ -8776,7 +8832,7 @@ Retrieved records: 2
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [22]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># CREATE: add a temporary CRUD test document through LangChain Chroma</span>
@@ -8833,7 +8889,7 @@ Record count after create: 408
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [23]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="n">updated_doc</span> <span class="o">=</span> <span class="n">Document</span><span class="p">(</span>
@@ -8896,7 +8952,7 @@ Updated preview: This document was updated to demonstrate metadata and content u
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [24]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># DELETE: remove the temporary test document</span>
@@ -8938,7 +8994,7 @@ Record count after delete: 407
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [25]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Initialize a new Chroma instance pointing to persisted data</span>
@@ -8979,7 +9035,7 @@ Record count: 407
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [26]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="n">results</span> <span class="o">=</span> <span class="n">vectorstore_persisted</span><span class="o">.</span><span class="n">similarity_search</span><span class="p">(</span><span class="s2">"Power BI dashboard features"</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
@@ -9060,7 +9116,7 @@ After this first tour in Power BI, it’s
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [27]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Define the chroma collection</span>
@@ -9090,11 +9146,10 @@ After this first tour in Power BI, it’s
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [28]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Count the number of records in the collection</span>
-
 <span class="n">count</span> <span class="o">=</span> <span class="n">collection</span><span class="o">.</span><span class="n">count</span><span class="p">()</span>
 
 <span class="nb">print</span><span class="p">(</span><span class="s2">"Number of records in collection:"</span><span class="p">,</span> <span class="n">count</span><span class="p">)</span>
@@ -9121,11 +9176,10 @@ After this first tour in Power BI, it’s
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [29]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Inspect the first 2 records using the .peek() method</span>
-
 <span class="n">records</span> <span class="o">=</span> <span class="n">collection</span><span class="o">.</span><span class="n">peek</span><span class="p">(</span><span class="n">limit</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
 
 <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">):</span>
@@ -9147,7 +9201,7 @@ After this first tour in Power BI, it’s
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
 <pre>
 Record 1
-ID: 4dfdac41-e47a-446a-895c-643029e73b45
+ID: d0d391c5-d1c0-4bd4-b3a0-c3c700de777d
 Text: Introducing
 Microsoft 
 Power BI
@@ -9155,7 +9209,7 @@ Alberto Ferrari and Marco Russo
 Metadata: {'author': 'Joan', 'creationdate': '2016-06-13T10:18:21-04:00', 'creator': 'Adobe Acrobat Pro 10.1.16', 'moddate': '2016-06-13T21:13:38-04:00', 'page': 0, 'page_label': '1', 'producer': 'Adobe Acrobat Pro 10.1.16', 'source': '/content/drive/MyDrive/Developer/powerbi_docs/Introducing_Power_BI.pdf', 'title': '', 'total_pages': 407}
 
 Record 2
-ID: d3da47ac-186e-42d6-aa45-ebd1f475b104
+ID: 3bebdd4e-41e9-4905-9160-d1802b5c8fd4
 Text: PUBLISHED BY 
 Microsoft Press 
 A division of Microsoft Corporation 
@@ -9199,7 +9253,7 @@ Metadata: {'author': 'Joan', 'creationdate': '2016-06-13T10:18:21-04:00', 'creat
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [30]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Create a retriever interface from the vector store</span>
@@ -9236,7 +9290,7 @@ Metadata: {'author': 'Joan', 'creationdate': '2016-06-13T10:18:21-04:00', 'creat
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
 <pre>
 Document 1
-Similarity distance score: 0.7110885381698608
+Similarity distance score: 0.7109886407852173
 Page: 72
 Content preview:
 55 C H A P T E R  1  |  Introducing Power BI 
@@ -9256,7 +9310,7 @@ insights from your numbers.
  To build a 
 
 Document 2
-Similarity distance score: 0.7224745750427246
+Similarity distance score: 0.7223355174064636
 Page: 37
 Content preview:
 20 C H A P T E R  1  |  Introducing Power BI 
@@ -9274,7 +9328,7 @@ algorithms.
 The best way you 
 
 Document 3
-Similarity distance score: 0.7451955676078796
+Similarity distance score: 0.7451642751693726
 Page: 39
 Content preview:
 22 C H A P T E R  1  |  Introducing Power BI 
@@ -9294,7 +9348,7 @@ reports manually, unleashing the full potential of
 Power BI visu
 
 Document 4
-Similarity distance score: 0.7547779083251953
+Similarity distance score: 0.754658579826355
 Page: 23
 Content preview:
 6 C H A P T E R  1  |  Introducing Power BI 
@@ -9313,7 +9367,7 @@ www.powerbi.com
  and starts d
 
 Document 5
-Similarity distance score: 0.7599414587020874
+Similarity distance score: 0.7597678899765015
 Page: 24
 Content preview:
 7 C H A P T E R  1  |  Introducing Power BI 
@@ -9339,7 +9393,7 @@ whereas Power BI is a cloud service th
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [31]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Test non-sense prompt</span>
@@ -9415,17 +9469,16 @@ Figure 2-27.
 Figure 2-26
 
 Document 5
-Similarity distance score: 1.7180471420288086
-Page: 114
-97 C H A P T E R  2  |  Sharing the dashboard 
- 
- 
-Figure 2-27: An  enlarged view of a dashboard’s 
-visualization in the Power BI app for iPad. 
-That same dashboard is rendered differently on 
-the smaller screen of an Android smartphone, as 
-depicted in Figure 2-28. Visualizations are 
-organized in 
+Similarity distance score: 1.7101565599441528
+Page: 2
+association or connection is intended or should 
+be inferred. 
+Microsoft and the trademarks listed at 
+http://www.microsoft.com on the “Trademarks” 
+webpage are trademarks of the Microsoft group 
+of companies. All other marks are property of 
+their respective owners. 
+Acquisitions and Developmental 
 </pre>
 </div>
 </div>
@@ -9436,7 +9489,7 @@ organized in
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [32]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Define a sample user query</span>
@@ -9462,7 +9515,7 @@ organized in
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [33]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Perform similarity search to return the top 5 document chunks based on the sample user query</span>
@@ -9608,7 +9661,7 @@ different insigh
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [34]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Retrieval stage in the RAG pipeline</span>
@@ -9753,7 +9806,7 @@ Budget 2016 group workspace, using the midd
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [35]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">retrieve_context</span><span class="p">(</span><span class="n">query</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="mi">5</span><span class="p">):</span>
@@ -9774,7 +9827,7 @@ Budget 2016 group workspace, using the midd
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [36]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="c1"># Inspecting the first document</span>
@@ -9874,7 +9927,7 @@ Power BI visualizations.
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [37]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="n">system_prompt</span> <span class="o">=</span> <span class="s2">"""</span>
@@ -9929,7 +9982,7 @@ Power BI visualizations.
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [38]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="n">user_prompt</span> <span class="o">=</span> <span class="s2">"""</span>
@@ -9963,7 +10016,7 @@ Power BI visualizations.
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [39]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="n">user_query</span> <span class="o">=</span> <span class="s2">"Explain Power BI data analysis capabilities"</span>
@@ -10006,8 +10059,17 @@ Power BI visualizations.
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>Sorry, I encountered the following error: 
- Error code: 401 - {'reason': 'Authentication failed: token invalid'}
+<pre>### Power BI Data Analysis Capabilities
+
+- **Natural-Language Queries**: Users can analyze data by asking questions in plain English, allowing for intuitive interaction without the need for special code or syntax. For example, users can request specific data visualizations, such as sales by brand.
+
+- **Quick Insights**: This feature enables Power BI to automatically search a dataset for interesting patterns and generate a list of charts that help users understand their data better.
+
+- **Visualizations**: Power BI allows the creation of visualizations through various methods, including natural-language queries, Quick Insights, and full reports. Users can also enhance reports with text boxes, shapes, and images.
+
+- **Dashboard Creation**: A dashboard serves as a collection of visualizations and reports, providing a comprehensive view of the data. It requires a dataset and a report to build effectively.
+
+- **Manual Report Building**: Beyond automated report generation, users can manually create reports to fully leverage Power BI's visualization capabilities, allowing for customized and detailed data analysis.
 </pre>
 </div>
 </div>
@@ -10041,7 +10103,7 @@ Power BI visualizations.
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [40]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="o">%%</span><span class="n">writefile</span> <span class="n">rag</span><span class="o">-</span><span class="n">chat</span><span class="o">.</span><span class="n">py</span>
@@ -10059,20 +10121,15 @@ Power BI visualizations.
 
 <span class="n">model_name</span> <span class="o">=</span> <span class="s1">'gpt-4o-mini'</span>
 <span class="n">powerbi_collection</span> <span class="o">=</span> <span class="s1">'powerbi_pdf_chunks'</span>
-<span class="n">openai_api_key</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'OPENAI_API_KEY'</span><span class="p">)</span>
 
 <span class="n">openai_client</span> <span class="o">=</span> <span class="n">OpenAI</span><span class="p">(</span>
-    <span class="n">api_key</span><span class="o">=</span><span class="n">openai_api_key</span>
+    <span class="n">api_key</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"GL_API_KEY"</span><span class="p">),</span>
+    <span class="n">base_url</span><span class="o">=</span><span class="s2">"https://aibe.mygreatlearning.com/openai/v1"</span>
 <span class="p">)</span>
-
-<span class="c1"># embedding_model = OpenAIEmbeddings(</span>
-<span class="c1">#     api_key=openai_api_key,</span>
-<span class="c1">#     model='text-embedding-3-small'</span>
-<span class="c1"># )</span>
 
 <span class="c1"># Instantiate the OpenAI embedding model</span>
 <span class="n">embedding_model</span> <span class="o">=</span> <span class="n">OpenAIEmbeddings</span><span class="p">(</span>
-    <span class="n">api_key</span><span class="o">=</span><span class="n">openai_api_key</span><span class="p">,</span>
+    <span class="n">api_key</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"GL_API_KEY"</span><span class="p">),</span>
     <span class="n">base_url</span> <span class="o">=</span> <span class="s2">"https://aibe.mygreatlearning.com/openai/v1"</span><span class="p">,</span>
     <span class="n">model</span> <span class="o">=</span> <span class="s2">"text-embedding-3-small"</span>
 <span class="p">)</span>
@@ -10149,13 +10206,16 @@ Power BI visualizations.
         <span class="p">}</span>
     <span class="p">]</span>
 
-    <span class="n">response</span> <span class="o">=</span> <span class="n">openai_client</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
-        <span class="n">model</span><span class="o">=</span><span class="n">model_name</span><span class="p">,</span>
-        <span class="n">messages</span><span class="o">=</span><span class="n">prompt</span><span class="p">,</span>
-        <span class="n">temperature</span><span class="o">=</span><span class="mi">0</span>
-    <span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">response</span> <span class="o">=</span> <span class="n">openai_client</span><span class="o">.</span><span class="n">chat</span><span class="o">.</span><span class="n">completions</span><span class="o">.</span><span class="n">create</span><span class="p">(</span>
+            <span class="n">model</span><span class="o">=</span><span class="n">model_name</span><span class="p">,</span>
+            <span class="n">messages</span><span class="o">=</span><span class="n">prompt</span><span class="p">,</span>
+            <span class="n">temperature</span><span class="o">=</span><span class="mi">0</span>
+        <span class="p">)</span>
+        <span class="n">answer</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">content</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
+    <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="n">answer</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"Sorry, I encountered the following error: </span><span class="se">\n</span><span class="s2"> </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span>
 
-    <span class="n">answer</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">choices</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">message</span><span class="o">.</span><span class="n">content</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span>
     <span class="n">elapsed_time</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span> <span class="o">-</span> <span class="n">start_time</span>
 
     <span class="n">usage</span> <span class="o">=</span> <span class="n">response</span><span class="o">.</span><span class="n">usage</span>
@@ -10242,7 +10302,7 @@ Power BI visualizations.
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [41]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="err">!</span><span class="n">python</span> <span class="n">rag</span><span class="o">-</span><span class="n">chat</span><span class="o">.</span><span class="n">py</span>
@@ -10265,27 +10325,25 @@ User: What is Power BI?
 
 Assistant:
 
-- **Power BI** is a **cloud service** that provides tools to perform **data analysis** and gain insights from numbers.
-- It allows users to build a **dashboard**, which requires a **dataset**, a **report**, and the dashboard itself.
-- The **dataset** serves as the source of data, while **reports** are used to create visualizations that can be connected through visual interactions.
-- A **dashboard** is a collection of visualizations and/or reports.
-- Users can create visualizations using **natural-language queries**, **Quick Insights**, or full reports.
-- Power BI is an evolution of previous Excel add-ins: **Power Pivot**, **Power Query**, and **Power View**.
-- It can be used with or without Excel, providing a **mobile experience** and the ability to load data from various cloud sources. 
+- **Power BI** is a **cloud service** that provides tools to perform **analysis of data** and gain **insights** from your numbers.
+- It is an evolution of the add-ins previously available in Excel: **Power Pivot**, **Power Query**, and **Power View**.
+- You can use Power BI with or without **Excel**, making it independent of the version of Microsoft Office installed at your company.
+- Power BI allows users to create a **collaborative environment** for sharing findings and working together on goals.
+- It consists of two main experiences: **Power BI Desktop** (a Windows application) and **Power BI** (a web-based service), which complement each other for building dashboards. 
 
 This information is derived from Chapter 1, "Introducing Power BI."
 
 Metrics:
            Metric   Value
  retrieved_chunks    5.00
-  latency_seconds    4.84
+  latency_seconds    5.69
     prompt_tokens 1236.00
-completion_tokens  184.00
-     total_tokens 1420.00
+completion_tokens  160.00
+     total_tokens 1396.00
 
 Retrieved Chunks:
  Rank  Score  Page                                                                                                                                                   Preview
-    1 0.7315    72 55 C H A P T E R  1  |  Introducing Power BI    this reason, if you prepare a report that, for  example, filters only 2015, it is always useful to  ad...
+    1 0.7316    72 55 C H A P T E R  1  |  Introducing Power BI    this reason, if you prepare a report that, for  example, filters only 2015, it is always useful to  ad...
     2 0.7405    11 ix Introduction    experience that was still not completely  satisfactory. While we were waiting for Microsoft  to fix the issues with the previous ve...
     3 0.7526    23 6 C H A P T E R  1  |  Introducing Power BI    Fortunately, David heard about an interesting  tool called Power BI that Microsoft created in  2015 tha...
     4 0.7559    24 7 C H A P T E R  1  |  Introducing Power BI    experience he would prefer to use: he can  choose either Power BI Desktop For Windows or  just Power BI...
@@ -10301,32 +10359,33 @@ Assistant:
   - A **Windows application** that runs locally on your PC.
   - Designed for **more advanced tasks** and offers full modeling capabilities.
   - Allows you to create data models without relying on the web service.
-  - Provides a **similar UI** to the Power BI web service but is more complex to use.
+  - Provides features like **loading data from multiple sources** and using **Query Editor** for data manipulation.
 
 - **Power BI Service**:
   - A **cloud service** accessed through a web browser.
-  - Suitable for users who are just beginning to learn about Power BI.
-  - Requires only a **valid email address** to sign up and access.
+  - Suitable for users who prefer a simpler interface and are just beginning to learn about Power BI.
+  - Requires only a **valid email address** to sign up and start using.
 
-- **Complementary Use**: Both tools can be used together to build dashboards, with subtle differences in functionality. 
+- **Key Similarity**:
+  - Both tools allow you to perform similar operations, but Power BI Desktop has more advanced features and control over data modeling.
 
 (Chapter 1 and Chapter 3)
 
 Metrics:
            Metric   Value
  retrieved_chunks    5.00
-  latency_seconds    3.92
+  latency_seconds    5.52
     prompt_tokens 1318.00
-completion_tokens  156.00
-     total_tokens 1474.00
+completion_tokens  171.00
+     total_tokens 1489.00
 
 Retrieved Chunks:
  Rank  Score  Page                                                                                                                                                   Preview
     1 0.7289    24 7 C H A P T E R  1  |  Introducing Power BI    experience he would prefer to use: he can  choose either Power BI Desktop For Windows or  just Power BI...
     2 0.8432    25 8 C H A P T E R  1  |  Introducing Power BI    After reading the descriptions, David correctly  concludes that Power BI Desktop is designed for  more ...
-    3 0.8552   129 111 C H A P T E R  3  |  Understanding data refresh    Introducing Power BI  Desktop  You might remember from Chapter 1 that Power  BI offers you two ...
+    3 0.8545   129 111 C H A P T E R  3  |  Understanding data refresh    Introducing Power BI  Desktop  You might remember from Chapter 1 that Power  BI offers you two ...
     4 0.8699   197 179 C H A P T E R  4  |  Using Power BI Desktop    Conclusions  In this chapter, you learned the basics of Power  BI Desktop, which is a desktop appli...
-    5 0.9062   131 113 C H A P T E R  3  |  Understanding data refresh      Figure 3-4: The Power BI Desktop UI resembles the  Power BI website.  The first thing you wil...
+    5 0.9059   131 113 C H A P T E R  3  |  Understanding data refresh      Figure 3-4: The Power BI Desktop UI resembles the  Power BI website.  The first thing you wil...
 
 --- Query 3 ---
 
@@ -10335,16 +10394,16 @@ User: How does Power BI handle data visualization?
 Assistant:
 
 - Power BI offers a **Visualizations pane** that provides many different visualization types to use in reports (Chapter 1).
-- Each visualization has a set of **properties** that can be adjusted for customization, such as **rotation** and **fill color** (Chapter 1).
-- Visualizations can be organized in a **grid** on a dashboard, allowing for individual movement and resizing (Chapter 1).
-- Different visualizations can provide **different insights**; for example, one visualization may show contributions to overall sales while another may compare budget and sales across regions (Chapter 1).
+- Each **visualization** has a set of **properties** that can be adjusted for customization, such as **rotation** and **fill color** (Chapter 1).
 - Users can build reports manually to unleash the full potential of Power BI visualizations, beyond automated report building (Chapter 1).
-- If a user clicks a visualization type without a specific tile selected, Power BI will insert a **new, empty visualization**, which can be deleted if not needed (Chapter 1).
+- Different visualizations can provide various insights; for example, one visualization may show contributions to overall sales, while another may compare budget and sales across regions (Chapter 1).
+- When selecting a visualization type, if no specific tile is selected, Power BI will insert a new, empty visualization, which can be deleted if not needed (Chapter 1).
+- The choice of visualization impacts readability and effectiveness in presentations, with options to embed either dashboards or reports (Chapter 8).
 
 Metrics:
            Metric   Value
  retrieved_chunks    5.00
-  latency_seconds    5.04
+  latency_seconds    4.04
     prompt_tokens 1090.00
 completion_tokens  182.00
      total_tokens 1272.00
@@ -10353,7 +10412,7 @@ Retrieved Chunks:
  Rank  Score  Page                                                                                                                                                   Preview
     1 0.6990    56 39 C H A P T E R  1  |  Introducing Power BI      Figure 1-26: Each visualization has a set of  pro perties that you can adjust to customize it.  For ...
     2 0.7058    39 22 C H A P T E R  1  |  Introducing Power BI      Figure 1-13: A dashboard can contain multiple  visu alizations organized in a grid, individually mov...
-    3 0.7189    65 48 C H A P T E R  1  |  Introducing Power BI      Figure 1-33: With the Budget in the model, reports  are  richer and provide better information.  Obs...
+    3 0.7187    65 48 C H A P T E R  1  |  Introducing Power BI      Figure 1-33: With the Budget in the model, reports  are  richer and provide better information.  Obs...
     4 0.7191   378 359 C H A P T E R  8  |  Using Microsoft Power BI in your    company    dashboard (which, by the way, are the same  visualizations used in the report)...
     5 0.7257    44 27 C H A P T E R  1  |  Introducing Power BI    Figure 1-17: The Visualizations pane offers many  di fferent visualizations to use in your reports.  N...
 
@@ -10364,20 +10423,22 @@ User: What are the main components of Power BI?
 Assistant:
 
 - **Power BI Desktop**: A Windows application for building reports and visualizations.
-- **Power BI**: A cloud service accessed through a web browser for data analysis and insights.
+- **Power BI Service**: A cloud service accessed through a web browser for sharing and collaborating on reports and dashboards.
 - **Datasets**: The source of data used in Power BI.
 - **Reports**: Visualizations created from datasets that can be connected through visual interactions.
 - **Dashboards**: A collection of visualizations and/or reports organized for insights.
+- **Power BI Personal Gateway**: A component for performing data refreshes on models published using the Power BI service, serving only one user.
+- **Power BI Enterprise Gateway**: A server-installed component that serves all users in a company for data refreshes.
 
-These components work together to enable users to analyze data and create visual representations of that data.
+This information is derived from Chapter 1 and Chapter 8.
 
 Metrics:
            Metric   Value
  retrieved_chunks    5.00
-  latency_seconds    3.16
+  latency_seconds    6.16
     prompt_tokens 1489.00
-completion_tokens  106.00
-     total_tokens 1595.00
+completion_tokens  158.00
+     total_tokens 1647.00
 
 Retrieved Chunks:
  Rank  Score  Page                                                                                                                                                   Preview
@@ -10396,29 +10457,29 @@ Assistant:
 - **Power BI** is a **cloud service** that provides tools to perform **analysis of data** and gain **insights** from your numbers.
 - To build a **dashboard**, you need:
   - A **dataset** (source of data)
-  - A **report** (to create visualizations)
-  - A **dashboard** (collection of visualizations and/or reports)
+  - A **report** (to create visualizations connected through visual interactions)
+  - A **dashboard** (a collection of visualizations and/or reports)
 - You can create visualizations using:
   - **Natural-language queries**
   - **Quick Insights**
   - **Full reports**
-- Reports can be enhanced with **text boxes**, **shapes**, and **pictures** to provide better context and understanding of the data.
+- Reports can be enhanced with **text boxes**, **shapes**, and **pictures** to provide better context and understanding.
 
 This information is derived from Chapter 1, "Introducing Power BI."
 
 Metrics:
            Metric   Value
  retrieved_chunks    5.00
-  latency_seconds    4.03
+  latency_seconds    6.25
     prompt_tokens 1251.00
-completion_tokens  148.00
-     total_tokens 1399.00
+completion_tokens  150.00
+     total_tokens 1401.00
 
 Retrieved Chunks:
  Rank  Score  Page                                                                                                                                                   Preview
     1 0.6911    37 20 C H A P T E R  1  |  Introducing Power BI    Of course, insights are gathered by Power BI  without it having any knowledge of your  business or the...
     2 0.7483   366 347 C H A P T E R  8  |  Using Microsoft Power BI in your    company      Figure 8-10: A PivotTable in Excel that is connected  to t he Sales 2015 - A...
-    3 0.7702    72 55 C H A P T E R  1  |  Introducing Power BI    this reason, if you prepare a report that, for  example, filters only 2015, it is always useful to  ad...
+    3 0.7701    72 55 C H A P T E R  1  |  Introducing Power BI    this reason, if you prepare a report that, for  example, filters only 2015, it is always useful to  ad...
     4 0.7710   400 381 C H A P T E R  8  |  Using Microsoft Power BI in your    company      Figure 8-25: Request made through Q&amp;A for the  nu mber of requests made toda...
     5 0.7766    30 13 C H A P T E R  1  |  Introducing Power BI    Referring back to Figure 1-7, the central pane is  positioned on the 2015 Sales dashboard and,  becaus...
 </pre>
@@ -10465,13 +10526,13 @@ Retrieved Chunks:
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [42]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="s2">"=== Pipeline Metrics ==="</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Total documents: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">docs</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Total chunks: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">chunks</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Avg tokens/chunk: </span><span class="si">{</span><span class="nb">sum</span><span class="p">(</span><span class="n">token_lengths</span><span class="p">)</span><span class="o">/</span><span class="nb">len</span><span class="p">(</span><span class="n">token_lengths</span><span class="p">)</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Avg tokens/chunk: </span><span class="si">{</span><span class="nb">sum</span><span class="p">(</span><span class="n">chunk_token_lengths</span><span class="p">)</span><span class="o">/</span><span class="nb">len</span><span class="p">(</span><span class="n">chunk_token_lengths</span><span class="p">)</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Vector DB records: </span><span class="si">{</span><span class="n">vector_store</span><span class="o">.</span><span class="n">_collection</span><span class="o">.</span><span class="n">count</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </pre></div>
 </div>
@@ -10523,7 +10584,7 @@ Vector DB records: 407
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [43]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="n">test_queries</span> <span class="o">=</span> <span class="p">[</span>
@@ -10578,7 +10639,7 @@ Avg docs retrieved: 5.0
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [44]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
 <div class="highlight hl-python"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
@@ -10603,7 +10664,7 @@ Avg docs retrieved: 5.0
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>Avg retrieval time: 0.18668270111083984
+<pre>Avg retrieval time: 0.30923954645792645
 </pre>
 </div>
 </div>
