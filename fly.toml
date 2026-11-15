@@ -1,0 +1,36 @@
+# Fly.io config. First deploy:  fly launch --no-deploy --copy-config   (pick a unique app name)
+# then:                          fly secrets set OPENAI_API_KEY=sk-...
+#                                fly deploy --ha=false --build-secret openai_api_key=$OPENAI_API_KEY
+app = "rag-qa-chatbot"
+primary_region = "iad"
+
+[env]
+  # Abuse / cost protection (see server/app.py). Limits are per instance and in memory,
+  # so keep exactly ONE machine (--ha=false) and also set a budget on your OpenAI project.
+  RATE_LIMIT_PER_MINUTE = "6"
+  RATE_LIMIT_PER_DAY = "60"
+  DAILY_BUDGET_USD = "1.00"
+  MAX_QUESTION_CHARS = "500"
+  MAX_OUTPUT_TOKENS = "700"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"    # scale to zero when idle
+  auto_start_machines = true
+  min_machines_running = 0
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 20
+    hard_limit = 40
+
+[[http_service.checks]]
+  grace_period = "60s"
+  interval = "30s"
+  method = "GET"
+  path = "/api/health"
+  timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

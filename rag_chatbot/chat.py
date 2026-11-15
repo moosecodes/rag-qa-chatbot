@@ -1,12 +1,22 @@
-"""The RAG chat engine. UI-agnostic: the CLI uses it now and the web app will reuse it."""
+"""The RAG chat engine. UI-agnostic: the CLI, the eval harness and the web API all use it.
+
+`ask_stream()` is the single code path; it yields events so a web client can render the
+answer token by token. `ask()` just collects the stream into a `ChatResult`.
+
+Event types:
+    {"type": "meta",  "standalone_question": str, "sources": [Source dict, ...]}
+    {"type": "token", "text": str}
+    {"type": "done",  "answer": str, "refused": bool, "error": str | None, "metrics": dict}
+"""
 
 from __future__ import annotations
 
 import time
 from dataclasses import asdict, dataclass, field
+from typing import Iterator
 
 from .config import Settings
-from .llm import LLMBackend
+from .llm import ChatCompletion, LLMBackend
 from .prompts import (
     CONDENSE_PROMPT,
     REFUSAL,
@@ -15,6 +25,9 @@ from .prompts import (
     USER_TEMPLATE,
 )
 from .vectorstore import RetrievedChunk, VectorStore
+
+SEARCH_FAILED = "Sorry, I couldn't search the documentation right now. Please try again."
+LLM_FAILED = "Sorry, the language model request failed. Please try again."
 
 
 @dataclass
@@ -62,95 +75,111 @@ class RAGChatbot:
     def _trim_history(self, history: list[dict] | None) -> list[dict]:
         if not history:
             return []
-        msgs = [m for m in history if m.get("role") in ("user", "assistant")]
+        msgs = [
+            {"role": m["role"], "content": str(m.get("content", ""))}
+            for m in history
+            if m.get("role") in ("user", "assistant")
+        ]
         return msgs[-2 * self.settings.max_history_turns :]
 
-    def condense(self, question: str, history: list[dict]) -> tuple[str, int]:
+    def condense(self, question: str, history: list[dict]) -> tuple[str, ChatCompletion | None]:
         """Turn a follow-up ("what about the other one?") into a standalone query."""
         if not history:
-            return question, 0
+            return question, None
         convo = "\n".join(f"{m['role']}: {m['content'][:600]}" for m in history)
         out = self.llm.chat(
             [{"role": "user", "content": CONDENSE_PROMPT.format(history=convo, question=question)}],
             temperature=0,
         )
-        return (out.text.strip() or question), out.total_tokens
+        return (out.text.strip() or question), out
 
     # --------------------------------------------------------------------- main
-    def ask(self, question: str, history: list[dict] | None = None) -> ChatResult:
+    def ask_stream(self, question: str, history: list[dict] | None = None) -> Iterator[dict]:
         question = (question or "").strip()
         if not question:
-            return ChatResult(answer="Please enter a question.", refused=True)
+            yield {"type": "meta", "standalone_question": "", "sources": []}
+            yield {"type": "done", "answer": "Please enter a question.", "refused": True,
+                   "error": None, "metrics": {}}
+            return
 
         t0 = time.perf_counter()
-        metrics: dict = {"condense_tokens": 0, "prompt_tokens": 0, "completion_tokens": 0}
+        m: dict = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0,
+                   "condense_tokens": 0}
         history = self._trim_history(history)
 
+        def done(answer, refused=False, error=None):
+            m["latency_s"] = round(time.perf_counter() - t0, 3)
+            m["total_tokens"] = m["prompt_tokens"] + m["completion_tokens"]
+            return {"type": "done", "answer": answer, "refused": refused, "error": error,
+                    "metrics": m}
+
+        # 1) condense + retrieve
         try:
-            standalone, metrics["condense_tokens"] = self.condense(question, history)
+            standalone, c = self.condense(question, history)
+            if c:
+                m["condense_tokens"] = c.total_tokens
+                m["prompt_tokens"] += c.prompt_tokens
+                m["completion_tokens"] += c.completion_tokens
             t1 = time.perf_counter()
             chunks = self.store.search(standalone)
             t2 = time.perf_counter()
         except Exception as e:  # network / API / DB failure -> report, don't crash
-            return ChatResult(
-                answer="Sorry, I couldn't search the documentation right now.",
-                error=f"{type(e).__name__}: {e}",
-                metrics={"latency_s": round(time.perf_counter() - t0, 3)},
-            )
+            yield {"type": "meta", "standalone_question": question, "sources": []}
+            yield done(SEARCH_FAILED, error=f"{type(e).__name__}: {e}")
+            return
 
-        metrics.update(
-            retrieval_s=round(t2 - t1, 3),
-            retrieved_chunks=len(chunks),
-            top_similarity=chunks[0].similarity if chunks else None,
-        )
+        m.update(retrieval_s=round(t2 - t1, 3), retrieved_chunks=len(chunks),
+                 top_similarity=chunks[0].similarity if chunks else None)
         sources = [
-            Source(i, c.citation, c.metadata.get("section", ""),
-                   c.metadata.get("page_range", ""), c.similarity, c.text)
-            for i, c in enumerate(chunks, 1)
+            Source(i, ch.citation, ch.metadata.get("section", ""),
+                   ch.metadata.get("page_range", ""), ch.similarity, ch.text)
+            for i, ch in enumerate(chunks, 1)
         ]
+        yield {"type": "meta", "standalone_question": standalone,
+               "sources": [asdict(s) for s in sources]}
 
-        # Nothing relevant enough -> refuse without spending an LLM call.
+        # 2) nothing relevant enough -> refuse without spending an LLM call
         if not chunks:
-            metrics["latency_s"] = round(time.perf_counter() - t0, 3)
-            return ChatResult(REFUSAL, [], standalone, refused=True, metrics=metrics)
+            yield {"type": "token", "text": REFUSAL}
+            yield done(REFUSAL, refused=True)
+            return
 
-        messages = [{"role": "system", "content": SYSTEM_PROMPT}]
-        messages += history
-        messages.append(
-            {
-                "role": "user",
-                "content": USER_TEMPLATE.format(sources=format_sources(chunks), question=standalone),
-            }
-        )
-
+        # 3) generate
+        messages = [{"role": "system", "content": SYSTEM_PROMPT}, *history, {
+            "role": "user",
+            "content": USER_TEMPLATE.format(sources=format_sources(chunks), question=standalone),
+        }]
+        parts: list[str] = []
         try:
-            out = self.llm.chat(messages, temperature=self.settings.temperature)
+            for piece in self.llm.chat_stream(messages, temperature=self.settings.temperature):
+                if isinstance(piece, ChatCompletion):  # final usage summary
+                    m["prompt_tokens"] += piece.prompt_tokens
+                    m["completion_tokens"] += piece.completion_tokens
+                else:
+                    parts.append(piece)
+                    yield {"type": "token", "text": piece}
         except Exception as e:
-            metrics["latency_s"] = round(time.perf_counter() - t0, 3)
-            return ChatResult(
-                answer="Sorry, the language model request failed. Please try again.",
-                sources=sources,
-                standalone_question=standalone,
-                error=f"{type(e).__name__}: {e}",
-                metrics=metrics,
-            )
+            partial = "".join(parts)
+            yield done(partial + ("\n\n" if partial else "") + LLM_FAILED,
+                       error=f"{type(e).__name__}: {e}")
+            return
 
-        t3 = time.perf_counter()
-        metrics.update(
-            generation_s=round(t3 - t2, 3),
-            latency_s=round(t3 - t0, 3),
-            prompt_tokens=out.prompt_tokens,
-            completion_tokens=out.completion_tokens,
-            total_tokens=out.total_tokens + metrics["condense_tokens"],
-        )
-        refused = is_refusal(out.text)
-        return ChatResult(
-            answer=out.text,
-            sources=[] if refused else sources,
-            standalone_question=standalone,
-            refused=refused,
-            metrics=metrics,
-        )
+        m["generation_s"] = round(time.perf_counter() - t2, 3)
+        answer = "".join(parts).strip()
+        yield done(answer, refused=is_refusal(answer))
+
+    def ask(self, question: str, history: list[dict] | None = None) -> ChatResult:
+        res = ChatResult(answer="")
+        sources: list[Source] = []
+        for ev in self.ask_stream(question, history):
+            if ev["type"] == "meta":
+                res.standalone_question = ev["standalone_question"]
+                sources = [Source(**s) for s in ev["sources"]]
+            elif ev["type"] == "done":
+                res.answer, res.refused = ev["answer"], ev["refused"]
+                res.error, res.metrics = ev["error"], ev["metrics"]
+        res.sources = [] if res.refused else sources
+        return res
 
 
 def build_chatbot(settings: Settings | None = None, *, ensure_index: bool = True) -> RAGChatbot:

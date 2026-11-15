@@ -4,3 +4,5 @@ chromadb>=0.5.23
 pypdf>=5.4
 tiktoken>=0.9
 python-dotenv>=1.2
+fastapi>=0.115
+uvicorn[standard]>=0.30

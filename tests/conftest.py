@@ -34,10 +34,11 @@ def bow_embed(text: str) -> list[float]:
 
 class FakeLLM:
     def __init__(self, replies=None, fail_chat: Exception | None = None,
-                 fail_embed: Exception | None = None):
+                 fail_embed: Exception | None = None, fail_midstream: Exception | None = None):
         self.replies = list(replies or [])
         self.fail_chat = fail_chat
         self.fail_embed = fail_embed
+        self.fail_midstream = fail_midstream
         self.embed_calls = 0
         self.embedded_texts = 0
         self.chat_calls: list[list[dict]] = []
@@ -55,6 +56,18 @@ class FakeLLM:
             raise self.fail_chat
         text = self.replies.pop(0) if self.replies else "Power BI is a cloud service [1]."
         return ChatCompletion(text, prompt_tokens=100, completion_tokens=20)
+
+    def chat_stream(self, messages, *, temperature=0.0):
+        self.chat_calls.append(messages)
+        if self.fail_chat:
+            raise self.fail_chat
+        text = self.replies.pop(0) if self.replies else "Power BI is a cloud service [1]."
+        words = text.split(" ")
+        for i, w in enumerate(words):
+            yield w if i == len(words) - 1 else w + " "
+            if self.fail_midstream and i == 1:
+                raise self.fail_midstream
+        yield ChatCompletion(text, prompt_tokens=100, completion_tokens=20)
 
 
 @pytest.fixture

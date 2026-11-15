@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { toHistory } from "./api";
+import { citationNumber, citedSources, linkCitations } from "./citations";
+import { SSEParser } from "./sse";
+import type { ChatMessage } from "./types";
+
+describe("SSEParser", () => {
+  it("handles events split across network chunks", () => {
+    const p = new SSEParser();
+    const wire =
+      'event: token\ndata: {"type":"token","text":"Hel"}\n\n' +
+      'event: token\ndata: {"type":"token","text":"lo"}\n\n';
+    const out = [...p.push(wire.slice(0, 20)), ...p.push(wire.slice(20, 55)), ...p.push(wire.slice(55))];
+    expect(out).toEqual([
+      { type: "token", text: "Hel" },
+      { type: "token", text: "lo" },
+    ]);
+  });
+
+  it("normalizes CRLF line endings", () => {
+    const p = new SSEParser();
+    expect(p.push('data: {"type":"token","text":"x"}\r\n\r\n')).toEqual([{ type: "token", text: "x" }]);
+  });
+});
+
+describe("citations", () => {
+  it("links valid markers only", () => {
+    expect(linkCitations("Refresh daily [1][2]. See [9].", 5)).toBe(
+      "Refresh daily [1](#cite-1)[2](#cite-2). See [9].",
+    );
+  });
+
+  it("leaves markdown links and code alone", () => {
+    const md = "A [link](http://x) and `arr[1]` and\n```\nx[2]\n```\nok [2]";
+    expect(linkCitations(md, 5)).toBe(
+      "A [link](http://x) and `arr[1]` and\n```\nx[2]\n```\nok [2](#cite-2)",
+    );
+  });
+
+  it("parses hrefs and collects cited numbers", () => {
+    expect(citationNumber("#cite-3")).toBe(3);
+    expect(citationNumber("https://example.com")).toBeNull();
+    expect(citedSources("a [2] b [1] c [2]")).toEqual([2, 1]);
+  });
+});
+
+describe("toHistory", () => {
+  it("drops failed exchanges as pairs and keeps the last 3 turns", () => {
+    const msgs: ChatMessage[] = [];
+    for (let i = 0; i < 5; i++) {
+      msgs.push({ id: `u${i}`, role: "user", content: `q${i}` });
+      msgs.push({ id: `a${i}`, role: "assistant", content: `a${i}`, status: i === 4 ? "error" : "done", error: i === 4 ? "x" : undefined });
+    }
+    // q4/a4 failed -> the whole pair is dropped; the last 3 good turns remain
+    expect(toHistory(msgs).map((m) => m.content)).toEqual(["q1", "a1", "q2", "a2", "q3", "a3"]);
+  });
+
+  it("ignores an in-flight question with no answer yet", () => {
+    const msgs: ChatMessage[] = [
+      { id: "1", role: "user", content: "q" },
+      { id: "2", role: "assistant", content: "a", status: "done" },
+      { id: "3", role: "user", content: "pending" },
+    ];
+    expect(toHistory(msgs)).toEqual([
+      { role: "user", content: "q" },
+      { role: "assistant", content: "a" },
+    ]);
+  });
+});
