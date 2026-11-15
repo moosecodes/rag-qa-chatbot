@@ -1,3 +1,16 @@
 .DS_Store
-powerbi_docs
 .vscode/
+powerbi_docs
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secrets & generated data
+.env
+chroma_db/
+eval/results/*
+!eval/results/.gitkeep
+rag-chat.py

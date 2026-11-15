@@ -1,0 +1,131 @@
+{
+  "description": "Evaluation set for 'Introducing Microsoft Power BI' (Ferrari & Russo, 2016). expected_pages are printed page numbers; a retrieval hit means any retrieved chunk covers one of them. reference is a short ground-truth summary used by the LLM judge.",
+  "in_domain": [
+    {
+      "id": "desktop-vs-service",
+      "question": "What is the difference between Power BI Desktop and the Power BI service?",
+      "expected_pages": ["7"],
+      "reference": "Power BI Desktop is a Windows application running on your PC, while Power BI is a cloud service used through a web browser. They can perform largely the same operations with subtle differences and complement each other."
+    },
+    {
+      "id": "quick-insights",
+      "question": "What does the Quick Insights feature do?",
+      "expected_pages": ["19", "20", "21"],
+      "reference": "Quick Insights uses algorithms (brute force) to automatically search a dataset for interesting patterns and produces a list of charts/insights; users browse them for confirmation and fresh ideas and can pin them to a dashboard."
+    },
+    {
+      "id": "natural-language",
+      "question": "Can I ask questions about my data in plain English?",
+      "expected_pages": ["13", "14", "15"],
+      "reference": "Yes. Power BI supports natural-language queries: you type a question in the Ask A Question box in plain English and Power BI produces a visualization you can pin to the dashboard."
+    },
+    {
+      "id": "pin-visual",
+      "question": "How do I add a visualization to a dashboard?",
+      "expected_pages": ["15", "21", "42"],
+      "reference": "Click the pushpin (Pin) button on the visualization; the Pin To Dashboard dialog lets you choose an existing or new dashboard, then click Pin."
+    },
+    {
+      "id": "pin-live-page",
+      "question": "What is the difference between pinning a visualization and pinning a live report page?",
+      "expected_pages": ["42", "43"],
+      "reference": "Pin Live Page pins an entire report page to the dashboard so it stays interactive and reflects the report, whereas pinning a visualization pins a single tile."
+    },
+    {
+      "id": "personal-gateway",
+      "question": "Why do I need the Power BI Personal Gateway?",
+      "expected_pages": ["120", "121"],
+      "reference": "When data is stored on a local PC the Power BI cloud service cannot access it; the Personal Gateway is software that connects to the cloud service and runs the queries stored in the Power BI Desktop file so the dataset can be refreshed."
+    },
+    {
+      "id": "personal-vs-enterprise-gateway",
+      "question": "How does the Personal Gateway differ from the Enterprise Gateway?",
+      "expected_pages": ["121"],
+      "reference": "The Personal Gateway is for personal datasets, simple to install and use, but has limited monitoring and multi-user security features; the Enterprise Gateway offers more functionality but is more complex."
+    },
+    {
+      "id": "refresh-license",
+      "question": "How many times per day can I schedule a data refresh with the free version?",
+      "expected_pages": ["128", "131"],
+      "reference": "With the free license you can refresh daily (once per day); a Power BI Pro license is needed to schedule more than one refresh per day."
+    },
+    {
+      "id": "directquery",
+      "question": "What is DirectQuery and what is its drawback?",
+      "expected_pages": ["137", "138"],
+      "reference": "With DirectQuery, Power BI Desktop does not import data; it queries the original database every time it draws a chart. A drawback is that with frequently updated data, figures can change between views, and a connection is always required."
+    },
+    {
+      "id": "groups-license",
+      "question": "What license do I need to create groups for collaboration?",
+      "expected_pages": ["71", "92"],
+      "reference": "Groups require a Power BI Pro license; the free version cannot create groups. Pro can be tried free for 60 days."
+    },
+    {
+      "id": "onedrive",
+      "question": "Why use OneDrive for Business to share source Excel files?",
+      "expected_pages": ["76", "77", "78"],
+      "reference": "OneDrive for Business lets colleagues edit shared source workbooks that feed Power BI reports, removes OneDrive limitations around automatic data refresh, offers more control and integrates with Office 365 groups."
+    },
+    {
+      "id": "publish-to-web",
+      "question": "What should I be careful about when using Publish to Web?",
+      "expected_pages": ["69", "70", "363"],
+      "reference": "Publish To Web creates a public webpage/embed code for a report (not a dashboard) that anyone can see; you cannot control who views it, so it must not be used for sensitive data."
+    },
+    {
+      "id": "content-packs",
+      "question": "What is a content pack used for?",
+      "expected_pages": ["212", "215"],
+      "reference": "A content pack packages datasets, reports and dashboards so they can be deployed and shared; users get copies that stay synchronized with new versions unless they customize them."
+    },
+    {
+      "id": "bidirectional",
+      "question": "Why can bidirectional relationships make a data model ambiguous?",
+      "expected_pages": ["253", "254", "255"],
+      "reference": "If all relationships are bidirectional there can be multiple filter paths between two tables, creating ambiguity (and inactive relationships). The fix is to set Cross Filter Direction to Single on several relationships."
+    },
+    {
+      "id": "calculated-columns",
+      "question": "How can I create a calculated column in Power BI Desktop?",
+      "expected_pages": ["239", "240"],
+      "reference": "Either add a custom column in Query Editor, or on the Modeling tab of the Power BI Desktop ribbon click New Column and write a DAX expression."
+    },
+    {
+      "id": "drill-down",
+      "question": "How do drill down and drill up work in a chart?",
+      "expected_pages": ["279", "280", "281"],
+      "reference": "Turn on drill-down mode with the down-arrow button in the upper-right of the visual (it turns black); clicking a column then shows its subcategories. The up-arrow button in the upper-left drills back up."
+    },
+    {
+      "id": "row-level-security",
+      "question": "How does row-level security restrict data?",
+      "expected_pages": ["363", "364", "365"],
+      "reference": "Row-level security applies security roles with row filters on dataset tables, so regardless of report, users only see the rows they are allowed to; it is configured via Security on the dataset."
+    },
+    {
+      "id": "analyze-in-excel",
+      "question": "What does Analyze in Excel do?",
+      "expected_pages": ["343", "344", "345"],
+      "reference": "Analyze In Excel opens a connection from Excel to the Power BI model and creates a PivotTable on it; Excel acts only as a client and does not store the model."
+    }
+  ],
+  "out_of_domain": [
+    {"id": "ood-nonsense", "question": "purple elephant sandwich quantum banana"},
+    {"id": "ood-recipe", "question": "What is a good recipe for chocolate chip cookies?"},
+    {"id": "ood-python", "question": "How do I reverse a linked list in Python?"},
+    {"id": "ood-tableau", "question": "How do I create a calculated field in Tableau?"},
+    {"id": "ood-weather", "question": "What will the weather be in Paris tomorrow?"},
+    {"id": "ood-copilot", "question": "How do I use Copilot in Microsoft Fabric to generate reports?"}
+  ],
+  "conversations": [
+    {
+      "id": "followup-gateway",
+      "turns": [
+        "What is the Personal Gateway?",
+        "And how is the enterprise version different?"
+      ],
+      "expected_pages_last_turn": ["121"]
+    }
+  ]
+}
