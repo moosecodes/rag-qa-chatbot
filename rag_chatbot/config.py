@@ -72,6 +72,10 @@ class Settings:
 
     # --- Generation ---
     temperature: float = field(default_factory=lambda: float(_env("TEMPERATURE", "0")))
+    # Hard cap on answer length (cost control for the public web app).
+    max_output_tokens: int = field(
+        default_factory=lambda: int(_env("MAX_OUTPUT_TOKENS", "700"))
+    )
     max_history_turns: int = field(
         default_factory=lambda: int(_env("MAX_HISTORY_TURNS", "3"))
     )

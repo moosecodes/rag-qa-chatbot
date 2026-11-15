@@ -14,3 +14,7 @@ chroma_db/
 eval/results/*
 !eval/results/.gitkeep
 rag-chat.py
+
+# Frontend
+frontend/node_modules/
+frontend/dist/

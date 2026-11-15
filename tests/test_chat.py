@@ -92,3 +92,33 @@ def test_history_is_trimmed(make_bot):
 def test_empty_question(make_bot):
     bot, llm = make_bot()
     assert bot.ask("   ").refused and llm.chat_calls == []
+
+
+# ---------------------------------------------------------------- streaming events
+
+def test_stream_event_order(make_bot):
+    bot, _ = make_bot(FakeLLM(["The Personal Gateway connects local data [1]."]))
+    events = list(bot.ask_stream("What does the Personal Gateway do?"))
+    types = [e["type"] for e in events]
+    assert types[0] == "meta" and types[-1] == "done"
+    assert set(types[1:-1]) == {"token"} and len(types) > 3  # streamed in pieces
+    assert events[0]["sources"][0]["pages"] == "100"
+    tokens = "".join(e["text"] for e in events if e["type"] == "token")
+    assert tokens == events[-1]["answer"] == "The Personal Gateway connects local data [1]."
+
+
+def test_stream_refusal_emits_text_without_llm(make_bot):
+    bot, llm = make_bot()
+    events = list(bot.ask_stream("purple elephant sandwich quantum banana"))
+    assert events[0] == {"type": "meta", "standalone_question":
+                         "purple elephant sandwich quantum banana", "sources": []}
+    assert events[-1]["refused"] and events[-1]["answer"] == REFUSAL
+    assert llm.chat_calls == []
+
+
+def test_midstream_failure_keeps_partial_answer(make_bot):
+    err = openai.APIConnectionError(request=None)  # type: ignore[arg-type]
+    bot, _ = make_bot(FakeLLM(["one two three four five"], fail_midstream=err))
+    done = list(bot.ask_stream("What does the Personal Gateway do?"))[-1]
+    assert done["answer"].startswith("one two")
+    assert "request failed" in done["answer"] and done["error"]

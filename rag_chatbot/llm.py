@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from typing import Protocol, Sequence
+from typing import Iterator, Protocol, Sequence
 
 import openai
 
@@ -33,6 +33,12 @@ class LLMBackend(Protocol):
         self, messages: list[dict], *, temperature: float = 0.0, json_mode: bool = False,
         model: str | None = None,
     ) -> ChatCompletion: ...
+
+    def chat_stream(
+        self, messages: list[dict], *, temperature: float = 0.0
+    ) -> Iterator["str | ChatCompletion"]:
+        """Yield text deltas, then one final ChatCompletion carrying token usage."""
+        ...
 
 
 RETRYABLE = (openai.RateLimitError, openai.APIConnectionError, openai.APITimeoutError,
@@ -84,12 +90,43 @@ class LLMClient:
                 model=model or self.settings.chat_model,
                 messages=messages,
                 temperature=temperature,
+                max_tokens=self.settings.max_output_tokens,
                 **kwargs,
             )
         )
         usage = resp.usage
         return ChatCompletion(
             text=(resp.choices[0].message.content or "").strip(),
+            prompt_tokens=getattr(usage, "prompt_tokens", 0) or 0,
+            completion_tokens=getattr(usage, "completion_tokens", 0) or 0,
+        )
+
+    def chat_stream(
+        self, messages: list[dict], *, temperature: float = 0.0
+    ) -> Iterator[str | ChatCompletion]:
+        # Retries cover opening the stream only; a failure mid-answer propagates.
+        stream = self._with_retry(
+            lambda: self._client.chat.completions.create(
+                model=self.settings.chat_model,
+                messages=messages,
+                temperature=temperature,
+                max_tokens=self.settings.max_output_tokens,
+                stream=True,
+                stream_options={"include_usage": True},
+            )
+        )
+        parts: list[str] = []
+        usage = None
+        for chunk in stream:
+            if chunk.choices:
+                delta = chunk.choices[0].delta.content
+                if delta:
+                    parts.append(delta)
+                    yield delta
+            if getattr(chunk, "usage", None):
+                usage = chunk.usage
+        yield ChatCompletion(
+            text="".join(parts),
             prompt_tokens=getattr(usage, "prompt_tokens", 0) or 0,
             completion_tokens=getattr(usage, "completion_tokens", 0) or 0,
         )
