@@ -15,7 +15,7 @@ import unicodedata
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from .ingest import SUPPORTED_EXTS, DocumentError, extract_zip, is_supported
+from .ingest import SUPPORTED_EXTS, DocumentError, extract_zip, is_supported, supported_files
 from .vectorstore import VectorStore
 
 ACCEPTED_EXTS = SUPPORTED_EXTS | {".zip"}
@@ -49,11 +49,29 @@ def safe_name(name: str) -> str:
 
 class DocumentLibrary:
     def __init__(self, store: VectorStore, max_zip_files: int = 200,
-                 max_zip_bytes: int = 500_000_000):
+                 max_zip_bytes: int = 500_000_000, max_docs: int = 0, max_bytes: int = 0):
+        """max_docs / max_bytes cap the library (0 = unlimited, e.g. for the CLI)."""
         self.store = store
         self.docs_dir = store.settings.docs_dir
         self.max_zip_files = max_zip_files
         self.max_zip_bytes = max_zip_bytes
+        self.max_docs = max_docs
+        self.max_bytes = max_bytes
+
+    def used_bytes(self) -> int:
+        return sum(p.stat().st_size for p in supported_files(self.docs_dir))
+
+    def _quota_error(self, name: str, size: int) -> str:
+        if not (self.max_docs or self.max_bytes):
+            return ""
+        existing = {p.name: p.stat().st_size for p in supported_files(self.docs_dir)}
+        if self.max_docs and name not in existing and len(existing) >= self.max_docs:
+            return f"document limit reached ({self.max_docs} per user); remove one first"
+        used = sum(existing.values()) - existing.get(name, 0)
+        if self.max_bytes and used + size > self.max_bytes:
+            return (f"storage limit reached ({self.max_bytes // (1024 * 1024)} MB per user); "
+                    "remove a document first")
+        return ""
 
     # ------------------------------------------------------------------- read
     def list(self) -> list[dict]:
@@ -65,11 +83,17 @@ class DocumentLibrary:
                         "pages": d.get("pages", 0), "chunks": d.get("chunks", 0),
                         "bytes": d.get("bytes", 0), "indexed_at": d.get("indexed_at", ""),
                         "error": ""})
+        on_disk = {p.name: p.stat().st_size for p in supported_files(self.docs_dir)}
         for name, err in sorted(errors.items()):
             if name not in indexed:
                 out.append({"name": name, "type": Path(name).suffix.lstrip(".").lower(),
-                            "pages": 0, "chunks": 0, "bytes": 0, "indexed_at": "",
-                            "error": err})
+                            "pages": 0, "chunks": 0, "bytes": on_disk.get(name, 0),
+                            "indexed_at": "", "error": err})
+        # files present but not (yet) indexed, e.g. after a failed sync
+        for name in sorted(set(on_disk) - set(indexed) - set(errors), key=str.lower):
+            out.append({"name": name, "type": Path(name).suffix.lstrip(".").lower(),
+                        "pages": 0, "chunks": 0, "bytes": on_disk[name], "indexed_at": "",
+                        "error": "not indexed yet"})
         return out
 
     # ------------------------------------------------------------------ write
@@ -110,6 +134,8 @@ class DocumentLibrary:
             with os.fdopen(fd, "wb") as fh:
                 fh.write(data)
             with self.store.write_lock:
+                if quota := self._quota_error(name, len(data)):
+                    return AddResult(name, "error", message=quota, from_zip=from_zip)
                 entry = self.store.add_document(tmp, source=name, progress=progress)
                 os.replace(tmp, final)
                 self.store.finalize_document(final)
