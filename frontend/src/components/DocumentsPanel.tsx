@@ -124,7 +124,7 @@ export default function DocumentsPanel({ open, onClose, onChanged, email }: Prop
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <section className="modal docs" role="dialog" aria-modal="true" aria-labelledby="docs-title">
         <header className="modal-head">
-          <h2 id="docs-title">My documents</h2>
+          <h2 id="docs-title">{library?.read_only ? "Demo documents" : "My documents"}</h2>
           <button ref={closeRef} type="button" className="icon-btn" onClick={onClose} aria-label="Close documents">
             ✕
           </button>
@@ -141,6 +141,13 @@ export default function DocumentsPanel({ open, onClose, onChanged, email }: Prop
           </p>
         )}
 
+        {library?.read_only ? (
+          <p className="privacy-note">
+            This is the shared demo library, so it's read-only. Sign in with Google to upload your own documents,
+            which only your account can see.
+          </p>
+        ) : (
+          <>
         <div
           className={`dropzone${dragging ? " is-dragging" : ""}${busy === "upload" ? " is-busy" : ""}`}
           onDragOver={(e) => {
@@ -186,6 +193,9 @@ export default function DocumentsPanel({ open, onClose, onChanged, email }: Prop
           Signed in as <strong>{email}</strong>. Only this account can see and search these documents.
         </p>
 
+          </>
+        )}
+
         {results.length > 0 && (
           <ul className="results" aria-label="Upload results">
             {results.map((r, i) => (
@@ -222,6 +232,7 @@ export default function DocumentsPanel({ open, onClose, onChanged, email }: Prop
                           .join(" · ")}
                   </span>
                 </div>
+                {!library.read_only && (
                 <button
                   type="button"
                   className="btn btn-ghost btn-danger"
@@ -231,6 +242,7 @@ export default function DocumentsPanel({ open, onClose, onChanged, email }: Prop
                 >
                   {busy === d.name ? "Removing…" : "Remove"}
                 </button>
+                )}
               </li>
             ))}
           </ul>

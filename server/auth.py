@@ -74,9 +74,10 @@ class Signer:
 
 @dataclass(frozen=True)
 class User:
-    sub: str  # Google's stable account id
+    sub: str  # Google's stable account id ("guest:<random>" for demo guests)
     email: str
     name: str = ""
+    demo: bool = False  # a guest in the shared, read-only demo library
 
     @property
     def id(self) -> str:
@@ -84,13 +85,22 @@ class User:
         return hashlib.sha256(f"google|{self.sub}".encode()).hexdigest()[:24]
 
     def to_session(self) -> dict:
-        return {"sub": self.sub, "email": self.email, "name": self.name}
+        d = {"sub": self.sub, "email": self.email, "name": self.name}
+        return {**d, "demo": True} if self.demo else d
 
     @classmethod
     def from_session(cls, data: dict | None) -> "User | None":
-        if not data or not isinstance(data.get("sub"), str) or not data.get("email"):
+        if not data or not isinstance(data.get("sub"), str):
+            return None
+        if data.get("demo") is True:
+            return cls(data["sub"], "", "Demo guest", demo=True)
+        if not data.get("email"):
             return None
         return cls(data["sub"], str(data["email"]), str(data.get("name", "")))
+
+    @classmethod
+    def guest(cls) -> "User":
+        return cls(f"guest:{secrets.token_urlsafe(12)}", "", "Demo guest", demo=True)
 
 
 def new_login() -> dict:

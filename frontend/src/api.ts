@@ -43,6 +43,21 @@ export async function fetchMe(): Promise<UserInfo | null> {
   return res.json();
 }
 
+/** Whether the sign-in page should offer "Try the demo". */
+export async function fetchDemoAvailable(): Promise<boolean> {
+  try {
+    const res = await fetch("/api/demo");
+    return res.ok && (await res.json()).available === true;
+  } catch {
+    return false;
+  }
+}
+
+export async function startDemo(): Promise<void> {
+  const res = await fetch("/api/auth/demo", { method: "POST" });
+  if (!res.ok) throw await errorFrom(res);
+}
+
 export async function logout(): Promise<void> {
   await fetch("/api/auth/logout", { method: "POST" });
 }

@@ -47,8 +47,9 @@ export interface ChatMessage {
 }
 
 export interface UserInfo {
-  email: string;
+  email: string; // empty for demo guests
   name: string;
+  demo?: boolean; // a guest in the shared, read-only demo library
 }
 
 export interface AppInfo {
@@ -73,6 +74,7 @@ export interface DocumentInfo {
 }
 
 export interface LibraryState {
+  read_only: boolean; // the demo library
   documents: DocumentInfo[];
   chunks: number;
   accepted: string[];

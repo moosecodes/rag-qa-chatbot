@@ -111,7 +111,8 @@ def test_me_info_and_logout(make_client):
     client, _, _ = make_client()
     with client:
         login(client, ALICE)
-        assert client.get("/api/me").json() == {"email": "alice@example.com", "name": "Alice"}
+        assert client.get("/api/me").json() == {"email": "alice@example.com", "name": "Alice",
+                                                "demo": False}
         info = client.get("/api/info").json()
         assert info["user"]["email"] == "alice@example.com" and info["documents"] == []
         r = client.post("/api/auth/logout")
@@ -476,3 +477,75 @@ def test_failed_sync_is_not_retried_on_every_request(settings, tmp_path):
     ws.bot.store.build = lambda **k: calls.append(1)
     registry.get(ALICE)
     assert calls == []  # within the retry window: no new attempt
+
+
+# ------------------------------------------------------------------------ demo mode
+
+def _demo_client(make_client, tmp_path, **kw):
+    demo = tmp_path / "docs" / "demo"
+    demo.mkdir(parents=True)
+    write_docx(demo / "sample.docx", [("Gateways", ["The Personal Gateway connects local "
+                                                     "data to the cloud service. " * 5])])
+    (demo / "suggestions.txt").write_text("# comment\nWhat does the gateway do?\n\n")
+    return make_client(**{"demo_enabled": True, **kw})
+
+
+def test_demo_guest_reads_shared_library_read_only(make_client, tmp_path):
+    client, llm, _ = _demo_client(make_client, tmp_path)
+    with client:
+        assert client.get("/api/demo").json() == {"available": True}
+        r = client.post("/api/auth/demo")
+        assert r.status_code == 200 and SESSION_COOKIE in r.headers["set-cookie"]
+        me = client.get("/api/me").json()
+        assert me["demo"] is True and me["email"] == ""
+        info = client.get("/api/info").json()
+        assert info["documents"] == ["sample.docx"]
+        assert info["suggestions"] == ["What does the gateway do?"]
+        lib = client.get("/api/documents").json()
+        assert lib["read_only"] is True
+
+        up = client.post("/api/documents", files=[("files", ("x.docx", _docx(tmp_path)))])
+        assert up.status_code == 403 and "read-only" in up.json()["detail"]
+        assert client.delete("/api/documents/sample.docx").status_code == 403
+
+        events = parse_sse(client.post("/api/chat", json={"message": "Personal Gateway?"}).text)
+        assert events[0]["sources"][0]["document"] == "sample.docx"
+
+
+def test_demo_and_user_libraries_are_separate(make_client, tmp_path):
+    client, _, _ = _demo_client(make_client, tmp_path)
+    with client:
+        login(client, ALICE)
+        assert client.get("/api/documents").json()["documents"] == []  # demo docs not hers
+        client.post("/api/documents", files=[("files", ("mine.docx", _docx(tmp_path)))])
+        client.post("/api/auth/demo")
+        names = [d["name"] for d in client.get("/api/documents").json()["documents"]]
+        assert names == ["sample.docx"]  # Alice's upload isn't in the demo
+
+
+def test_demo_guests_are_rate_limited_per_ip(make_client, tmp_path):
+    client, _, _ = _demo_client(make_client, tmp_path, demo_rate_per_minute=2)
+    with client:
+        codes = []
+        for _ in range(3):  # a fresh guest session each time doesn't reset the limit
+            client.cookies.clear()
+            client.post("/api/auth/demo")
+            codes.append(client.post("/api/chat", json={"message": "gateway?"}).status_code)
+    assert codes == [200, 200, 429]
+
+
+def test_demo_off_or_empty_is_unavailable(make_client, tmp_path):
+    client, _, _ = make_client(demo_enabled=True)  # enabled but no documents
+    with client:
+        assert client.get("/api/demo").json() == {"available": False}
+        assert client.post("/api/auth/demo").status_code == 404
+
+    client, _, _ = _demo_client(make_client, tmp_path, demo_enabled=False)  # has documents
+    with client:
+        assert client.get("/api/demo").json() == {"available": False}
+        assert client.post("/api/auth/demo").status_code == 404
+        # a leftover guest cookie stops working once the demo is switched off
+        client.cookies.set(SESSION_COOKIE, Signer(SECRET, "session").dumps(
+            User.guest().to_session(), 3600))
+        assert client.get("/api/me").status_code == 401
+        assert client.get("/api/documents").status_code == 401
