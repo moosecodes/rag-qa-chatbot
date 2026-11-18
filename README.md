@@ -1,5 +1,13 @@
 # RAG Q&A Chatbot for your documents
 
+[![CI](https://github.com/moosecodes/rag-qa-chatbot/actions/workflows/ci.yml/badge.svg)](https://github.com/moosecodes/rag-qa-chatbot/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+**Live:** https://rag-chatbot.moosecodes.net
+
+<!-- Demo GIF: record upload -> question -> click a citation, save as docs/demo.gif, then
+     replace this comment with: ![Demo](docs/demo.gif) -->
+
 A retrieval-augmented chatbot that answers questions from documents you upload: PDFs, Word
 (.docx, .doc), Excel (.xlsx, .xlsm, .xls), or ZIP archives of them. Every answer cites its
 sources by document and page, section or spreadsheet row. When the documents don't cover a
