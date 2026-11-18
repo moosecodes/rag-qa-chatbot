@@ -1,15 +1,17 @@
-# Power BI RAG Q&A Chatbot
+# RAG Q&A Chatbot for your documents
 
-A retrieval-augmented chatbot that answers questions about Power BI from the book
-*Introducing Microsoft Power BI* (Ferrari & Russo, Microsoft Press, 2016). Every answer
-cites its sources by chapter and page. When the book doesn't cover a question, the bot
-refuses instead of guessing.
+A retrieval-augmented chatbot that answers questions from documents you upload: PDFs, Word
+(.docx, .doc), Excel (.xlsx, .xlsm, .xls), or ZIP archives of them. Every answer cites its
+sources by document and page, section or spreadsheet row. When the documents don't cover a
+question, the bot refuses instead of guessing.
 
-**Web app:** a React chat UI with streamed answers, clickable `[n]` citations and a sources
-panel, served by FastAPI with per-IP rate limiting and a daily spend cap.
+**Web app:** a React chat UI with streamed answers, clickable `[n]` citations, a sources
+panel and an admin-only **Documents** panel (upload, list, remove), served by FastAPI with
+per-IP rate limiting and a daily spend cap.
 
-**Measured:** retrieval hit@5 100%, all 6 out-of-scope questions refused, judge faithfulness
-5.0/5 on an 18-question test set (see [Evaluation](#evaluation)).
+**Measured** on the Power BI benchmark (the book *Introducing Microsoft Power BI*, which the
+project was originally built around): retrieval hit@5 100%, all 6 out-of-scope questions
+refused, judge faithfulness 5.0/5 on an 18-question test set (see [Evaluation](#evaluation)).
 
 The project started as a Johns Hopkins *Generative AI for Practitioners* notebook (tag
 `v0.0.1`, archived in `notebooks/`) and was rebuilt as a tested Python package plus web app.
@@ -20,14 +22,37 @@ The project started as a Johns Hopkins *Generative AI for Practitioners* noteboo
 mamba activate AI-ML                           # tested on Python 3.11 (AI-ML) and 3.12
 pip install -r requirements-dev.txt
 
-cp .env.example .env                           # then set OPENAI_API_KEY
-# put the PDF(s) in powerbi_docs/
+cp .env.example .env                           # set OPENAI_API_KEY (and ADMIN_TOKEN for web uploads)
 
-pytest                                         # 58 offline tests, no API key needed
-python -m rag_chatbot ingest                   # build the vector index (~195 chunks)
+pytest                                         # offline tests, no API key needed
+python -m rag_chatbot add report.pdf docs.zip  # add documents (PDF / Word / Excel / ZIP)
+python -m rag_chatbot list                     # what is indexed
 python -m rag_chatbot chat                     # terminal chat with memory
-python -m rag_chatbot eval                     # quantitative evaluation (add --sweep)
+python -m rag_chatbot remove report.pdf        # take a document out again
+python -m rag_chatbot eval                     # Power BI benchmark (needs powerbi_docs/)
 ```
+
+### Adding documents
+
+| Type | How it is read | Citation |
+|---|---|---|
+| PDF | Text per page; running chapter headers become metadata when present | `file.pdf · Chapter 2, p. 14` |
+| Word `.docx` | One section per Title / Heading 1; tables become `Header: value` rows | `file.docx · Heading` |
+| Excel `.xlsx` / `.xlsm` | One line per row, `Header: value; ...`, per sheet | `file.xlsx · Sheet: Q1, rows 2–40` |
+| Legacy `.doc` / `.xls` | Converted with LibreOffice (in the Docker image; locally, install it) | as above |
+| `.zip` | Unpacked; every supported file inside is added (folders are flattened) | per file |
+
+Documents live in `DOCS_DIR` (default `documents/`), and the index mirrors that folder.
+Uploading a file with an existing name replaces it. Each upload is parsed and embedded before
+it is saved, so a corrupt file or an API error never replaces a working document. Scanned PDFs
+have no text layer and are rejected (run OCR first). Files copied into `DOCS_DIR` by hand are
+picked up by `python -m rag_chatbot ingest` or the next server start. Only new or changed
+files are re-embedded.
+
+In the web app, **Documents** shows the library to everyone. Uploading and removing need the
+`ADMIN_TOKEN` from `.env`. The token is kept in the browser tab only, and wrong tokens lock an
+IP out for an hour after `ADMIN_FAILURES_PER_HOUR` attempts. Without `ADMIN_TOKEN`, uploads
+are disabled.
 
 ### Web app (development)
 
@@ -45,8 +70,8 @@ Open http://localhost:5173. For a production-style run, `npm run build` in `fron
 ## How it works
 
 ```text
-PDF ─► parse running headers ─► clean text ─► chunk across pages ─► embed ─► Chroma (cosine)
-        (chapter, page → metadata)   (rejoin words, drop ads/TOC)   (~400 tok, 60 overlap)
+PDF / Word / Excel ─► extract text + location (page, heading, row) ─► chunk ─► embed ─► Chroma
+(.doc/.xls via LibreOffice, ZIPs unpacked)   (~400 tok, 60 overlap, per document)   (cosine)
 
 question ─► condense follow-up using chat history ─► top-k search ─► similarity ≥ threshold?
               no  ─► "I don't know" (no LLM call)
@@ -56,20 +81,23 @@ question ─► condense follow-up using chat history ─► top-k search ─►
 | Module | Responsibility |
 |---|---|
 | `rag_chatbot/config.py` | All settings from env / `.env` |
-| `rag_chatbot/ingest.py` | PDF loading, header parsing, cleaning, token-aware chunking |
-| `rag_chatbot/vectorstore.py` | Idempotent Chroma indexing, thresholded search |
+| `rag_chatbot/ingest.py` | PDF / Word / Excel / legacy loading, ZIP unpacking, cleaning, token-aware chunking |
+| `rag_chatbot/vectorstore.py` | Per-document Chroma indexing (only changed files re-embedded), thresholded search |
+| `rag_chatbot/library.py` | The document library: safe upload, replace and remove, shared by the API and CLI |
 | `rag_chatbot/prompts.py` | The one system prompt, the follow-up rewrite prompt, the judge prompt |
 | `rag_chatbot/chat.py` | `RAGChatbot.ask_stream()` → `meta` / `token` / `done` events (`ask()` collects them) |
 | `rag_chatbot/evaluate.py` | Retrieval, refusal, LLM-judge, and chunk-sweep evaluation |
 | `eval/golden_set.json` | 18 labeled questions, 6 out-of-scope questions, 1 multi-turn conversation |
-| `server/app.py` | FastAPI: `POST /api/chat` (SSE stream), `/api/info`, `/api/health`, serves the UI |
+| `server/app.py` | FastAPI: `POST /api/chat` (SSE stream), `/api/documents` (list; upload / delete with the admin token), `/api/info`, `/api/health`, serves the UI |
 | `server/limits.py` | Per-IP sliding-window rate limiter and a daily USD budget |
-| `frontend/` | React + TypeScript (Vite): streaming chat, citation chips, sources panel |
+| `frontend/` | React + TypeScript (Vite): streaming chat, citation chips, sources panel, documents panel |
 
 ## Evaluation
 
-`python -m rag_chatbot eval` on 18 labeled questions + 6 out-of-scope questions
-(gpt-4o-mini, text-embedding-3-small, 400/60 chunks, k=5):
+The golden set targets the book *Introducing Microsoft Power BI*, so `eval` indexes that PDF
+into its own `eval-benchmark` collection (`--docs DIR`, default `powerbi_docs/`, or set
+`EVAL_DOCS_DIR`) and never touches your uploaded documents. Results on 18 labeled questions + 6
+out-of-scope questions (gpt-4o-mini, text-embedding-3-small, 400/60 chunks, k=5):
 
 | Metric | Result |
 |---|---|
@@ -81,27 +109,32 @@ question ─► condense follow-up using chat history ─► top-k search ─►
 The judge was gpt-4o-mini grading its own answers (set `JUDGE_MODEL` for a stronger grader),
 and 18 questions is a small set, so treat the scores as indicative.
 
-## Deploy (Docker / Fly.io)
+## Deploy (Docker behind a reverse proxy)
 
-The image builds the UI, installs the API and includes the PDF from your local
-`powerbi_docs/` (it is not in git, so deploy from a machine that has it).
-
-```bash
-docker build -t rag-qa-chatbot .
-docker run -p 8080:8080 --env-file .env rag-qa-chatbot      # http://localhost:8080
-```
-
-Fly.io (config in `fly.toml`):
+The image builds the UI, installs the API and LibreOffice (for `.doc` / `.xls`), and ships with
+no documents. Uploaded documents and the index are kept in the `documents` and `index` Docker
+volumes, so they survive rebuilds.
 
 ```bash
-fly launch --no-deploy --copy-config          # choose a unique app name
-fly secrets set OPENAI_API_KEY=sk-...
-fly deploy --ha=false --build-secret openai_api_key=$OPENAI_API_KEY
+cp .env.example .env                           # set OPENAI_API_KEY and ADMIN_TOKEN
+docker compose up -d --build                   # serves on 127.0.0.1:8080
 ```
 
-`--ha=false` keeps a single machine, because rate limits and the budget live in memory. The
-build secret pre-builds the index so cold starts are instant. **Also set a monthly budget on
-your OpenAI project.** The in-app cap resets when the machine restarts.
+Upload through the web app's **Documents** panel, or with curl:
+
+```bash
+curl -H "Authorization: Bearer $ADMIN_TOKEN" -F files=@report.pdf -F files=@more.zip \
+     https://your-host/api/documents
+```
+
+The container trusts `X-Forwarded-For` (`TRUST_PROXY_HEADERS=true`) for per-IP rate
+limiting, so it must only be reachable through a reverse proxy that overwrites that header.
+`docker-compose.yml` binds to `127.0.0.1` by default; set `BIND_ADDR` / `HOST_PORT` when the
+proxy runs in a Docker network. [`deploy/Caddyfile.ats.snippet`](deploy/Caddyfile.ats.snippet)
+is a Caddy site block with HTTPS and unbuffered streaming.
+
+Run a single container: rate limits and the daily budget live in memory and reset on
+restart. **Also set a monthly budget on your OpenAI project.**
 
 ## Findings (corrected from v0.0.1)
 
@@ -129,4 +162,6 @@ See [`docs/REVIEW_v0.0.1.md`](docs/REVIEW_v0.0.1.md) for the full baseline revie
 - [x] Web app (FastAPI + React) with streaming answers
 - [ ] Hybrid BM25 + dense retrieval and a reranker
 - [ ] Persistent rate-limit and budget store (Redis) for multi-instance deploys
-- [ ] Newer source documentation (Power BI / Fabric)
+- [x] Upload your own documents (PDF, Word, Excel, ZIP)
+- [ ] OCR for scanned PDFs
+- [ ] Background indexing with progress for very large uploads

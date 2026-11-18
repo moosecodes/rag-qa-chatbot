@@ -1,16 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, fetchInfo, streamChat, toHistory } from "./api";
 import Composer from "./components/Composer";
+import DocumentsPanel from "./components/DocumentsPanel";
 import Message from "./components/Message";
 import SourcesPanel from "./components/SourcesPanel";
 import type { AppInfo, ChatEvent, ChatMessage } from "./types";
-
-const FALLBACK_SUGGESTIONS = [
-  "What is the difference between Power BI Desktop and the Power BI service?",
-  "How do I schedule a data refresh?",
-  "What is DirectQuery and when should I avoid it?",
-  "How does row-level security work?",
-];
 
 let idCounter = 0;
 const newId = () => `m${Date.now().toString(36)}${(idCounter++).toString(36)}`;
@@ -42,13 +36,16 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeSource, setActiveSource] = useState<number | null>(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [docsOpen, setDocsOpen] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
 
-  useEffect(() => {
+  const loadInfo = useCallback(() => {
     fetchInfo().then(setInfo).catch(() => setInfo(null));
   }, []);
+
+  useEffect(loadInfo, [loadInfo]);
 
   // Keep the newest text in view while streaming, unless the user scrolled up to read.
   useEffect(() => {
@@ -150,8 +147,15 @@ export default function App() {
   }, []);
 
   const selected = messages.find((m) => m.id === selectedId);
-  const suggestions = info?.suggestions?.length ? info.suggestions : FALLBACK_SUGGESTIONS;
+  const suggestions = info?.suggestions ?? [];
   const maxChars = info?.max_question_chars ?? 500;
+  const docNames = info?.documents ?? [];
+  const noDocs = info !== null && docNames.length === 0;
+  const subtitle = !info
+    ? "Cited answers from your documents"
+    : docNames.length === 1
+      ? `Cited answers from ${docNames[0]}`
+      : `Cited answers from ${docNames.length} documents`;
 
   return (
     <div className={`app${sourcesOpen ? " sources-open" : ""}`}>
@@ -163,11 +167,14 @@ export default function App() {
             <rect x="22" y="3" width="6" height="25" rx="1.5" />
           </svg>
           <div>
-            <h1>Power BI Assistant</h1>
-            <p>Cited answers from <em>Introducing Microsoft Power BI</em></p>
+            <h1>Document Assistant</h1>
+            <p>{subtitle}</p>
           </div>
         </div>
         <div className="topbar-actions">
+          <button type="button" className="btn btn-ghost" onClick={() => setDocsOpen(true)}>
+            Documents
+          </button>
           {messages.length > 0 && (
             <button type="button" className="btn btn-ghost" onClick={newChat}>
               New chat
@@ -184,20 +191,37 @@ export default function App() {
           <div className="scroll" ref={scrollRef} onScroll={onScroll}>
             {messages.length === 0 ? (
               <section className="empty">
-                <h2>Ask anything about Power BI</h2>
-                <p>
-                  Answers come only from the book, with a citation for every claim. If the book doesn't
-                  cover it, the assistant says so.
-                </p>
-                <ul className="suggestions">
-                  {suggestions.map((s) => (
-                    <li key={s}>
-                      <button type="button" onClick={() => send(s)} disabled={busy}>
-                        {s}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                {noDocs ? (
+                  <>
+                    <h2>No documents yet</h2>
+                    <p>
+                      Upload PDFs, Word documents or spreadsheets (or a ZIP of them) and ask questions about
+                      them. {info?.uploads_enabled ? "Uploading needs the admin token." : "Uploads are disabled on this server."}
+                    </p>
+                    <button type="button" className="btn btn-send" onClick={() => setDocsOpen(true)}>
+                      Manage documents
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <h2>Ask anything about your documents</h2>
+                    <p>
+                      Answers come only from the uploaded documents, with a citation for every claim. If the
+                      documents don't cover it, the assistant says so.
+                    </p>
+                    {suggestions.length > 0 && (
+                      <ul className="suggestions">
+                        {suggestions.map((s) => (
+                          <li key={s}>
+                            <button type="button" onClick={() => send(s)} disabled={busy}>
+                              {s}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                )}
               </section>
             ) : (
               <div className="messages" aria-live="polite">
@@ -224,7 +248,7 @@ export default function App() {
               maxChars={maxChars}
             />
             <p className="disclaimer">
-              Answers are limited to a 2016 book and may be outdated. Not affiliated with Microsoft.
+              Answers are limited to the uploaded documents. Check important details against the source.
             </p>
           </div>
         </main>
@@ -238,6 +262,8 @@ export default function App() {
           onClick={() => setSourcesOpen(false)}
         />
       </div>
+
+      <DocumentsPanel open={docsOpen} onClose={() => setDocsOpen(false)} onChanged={loadInfo} />
     </div>
   );
 }

@@ -26,7 +26,7 @@ from .prompts import (
 )
 from .vectorstore import RetrievedChunk, VectorStore
 
-SEARCH_FAILED = "Sorry, I couldn't search the documentation right now. Please try again."
+SEARCH_FAILED = "Sorry, I couldn't search the documents right now. Please try again."
 LLM_FAILED = "Sorry, the language model request failed. Please try again."
 
 
@@ -38,6 +38,8 @@ class Source:
     pages: str
     similarity: float
     text: str
+    document: str = ""  # file name the passage came from
+    location: str = ""  # "p. 12", "rows 4–9" or "" (no page numbers, e.g. Word)
 
 
 @dataclass
@@ -132,7 +134,8 @@ class RAGChatbot:
                  top_similarity=chunks[0].similarity if chunks else None)
         sources = [
             Source(i, ch.citation, ch.metadata.get("section", ""),
-                   ch.metadata.get("page_range", ""), ch.similarity, ch.text)
+                   ch.metadata.get("page_range", ""), ch.similarity, ch.text,
+                   ch.document, ch.location)
             for i, ch in enumerate(chunks, 1)
         ]
         yield {"type": "meta", "standalone_question": standalone,

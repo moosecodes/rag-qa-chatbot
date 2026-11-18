@@ -19,25 +19,23 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PORT=8080
 WORKDIR /app
 
+# LibreOffice (headless Writer + Calc) converts legacy .doc / .xls uploads.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libreoffice-writer-nogui libreoffice-calc-nogui \
+ && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt ./
 RUN pip install -r requirements.txt
 
 COPY rag_chatbot/ rag_chatbot/
 COPY server/ server/
-# The source PDF is not in git; it is copied from your local build context.
-COPY powerbi_docs/*.pdf powerbi_docs/
 COPY --from=web /app/frontend/dist frontend/dist
 
-# Optional: pre-build the vector index at image build time so cold starts are instant.
-#   docker build --secret id=openai_api_key,env=OPENAI_API_KEY .
-#   fly deploy --build-secret openai_api_key=$OPENAI_API_KEY
-# Without the secret, the index is built on first boot (~15 s, < $0.001).
-RUN --mount=type=secret,id=openai_api_key \
-    if [ -s /run/secrets/openai_api_key ]; then \
-      OPENAI_API_KEY="$(cat /run/secrets/openai_api_key)" python -m rag_chatbot ingest; \
-    else echo "No build secret: index will be built at startup."; fi
-
-RUN useradd --create-home --uid 10001 app && chown -R app:app /app
+# Uploaded documents and the vector index live in volumes (see docker-compose.yml), so
+# they survive rebuilds. The image itself ships with no documents.
+RUN useradd --create-home --uid 10001 app \
+ && mkdir -p documents chroma_db \
+ && chown -R app:app /app
 USER app
 
 EXPOSE 8080

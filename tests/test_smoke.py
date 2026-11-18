@@ -44,3 +44,34 @@ def test_cli_chat_loop_keeps_history(settings, sample_chunks, monkeypatch, capsy
     assert "Gateway answer" in out and "Enterprise answer" in out
     assert "(searched for: How does the Enterprise Gateway differ?)" in out
     assert len(llm.chat_calls) == 3  # answer, condense, answer
+
+
+def test_cli_add_list_remove(settings, tmp_path, monkeypatch, capsys):
+    from .conftest import write_docx, write_xlsx
+
+    s = settings.with_overrides(docs_dir=tmp_path / "library")
+    monkeypatch.setattr(cli, "_store", lambda: VectorStore(s, FakeLLM()))
+    doc = write_docx(tmp_path / "guide.docx", [("Setup", ["Install the gateway first. " * 8])])
+    sheet = write_xlsx(tmp_path / "plans.xlsx", {"Plans": [["Plan", "Price"], ["Pro", 10]]})
+
+    cli.main(["add", str(doc), str(sheet)])
+    out = capsys.readouterr().out
+    assert "guide.docx: added" in out and "plans.xlsx: added" in out
+
+    cli.main(["list"])
+    out = capsys.readouterr().out
+    assert "guide.docx" in out and "plans.xlsx" in out
+
+    cli.main(["remove", "guide.docx"])
+    cli.main(["list"])
+    out = capsys.readouterr().out
+    assert "guide.docx: removed" in out and "plans.xlsx" in out.split("removed")[-1]
+
+    with pytest.raises(SystemExit):
+        cli.main(["add", str(tmp_path / "missing.pdf")])
+
+
+def test_cli_eval_needs_benchmark_pdf(tmp_path, monkeypatch, capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["eval", "--docs", str(tmp_path)])
+    assert "No benchmark PDF" in capsys.readouterr().err

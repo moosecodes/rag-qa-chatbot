@@ -52,7 +52,7 @@ body {
   font: 15px/1.6 var(--font);
   -webkit-font-smoothing: antialiased;
 }
-button, textarea { font: inherit; color: inherit; }
+button, textarea, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -197,6 +197,58 @@ button:disabled { cursor: not-allowed; }
 
 .scrim { display: none; }
 
+/* ------------------------------------------------------------------ documents modal */
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 40; background: rgb(0 0 0 / .4);
+  display: grid; place-items: center; padding: 16px;
+}
+.modal {
+  width: min(640px, 100%); max-height: min(86dvh, 760px); overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+  box-shadow: 0 20px 60px rgb(0 0 0 / .25); padding: 18px 20px 22px;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.modal-head { display: flex; align-items: center; justify-content: space-between; }
+.modal-head h2 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -0.01em; }
+.modal .msg-error { margin: 0; }
+
+.admin-form { display: flex; flex-direction: column; gap: 6px; }
+.admin-form label { font-size: 13px; font-weight: 600; color: var(--muted); }
+.admin-row { display: flex; gap: 8px; }
+.admin-row input {
+  flex: 1; min-width: 0; padding: 7px 12px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--bg);
+}
+.admin-row input:focus { outline: none; border-color: var(--accent); }
+.admin-status { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--faint); }
+
+.dropzone {
+  border: 1.5px dashed var(--border); border-radius: 12px; padding: 20px 16px; text-align: center;
+  background: var(--bg); transition: border-color .15s, background .15s;
+}
+.dropzone p { margin: 0; }
+.dropzone.is-dragging { border-color: var(--accent); background: var(--accent-soft); }
+.dropzone.is-busy { border-style: solid; }
+.dropzone .status { justify-content: center; }
+.dropzone-hint { margin-top: 6px !important; font-size: 12.5px; color: var(--faint); }
+
+.results { list-style: none; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.results li { overflow-wrap: anywhere; }
+.results li.is-error strong { color: var(--danger); }
+.muted { color: var(--muted); }
+
+.docs-subhead { margin: 4px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; }
+.doc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.doc-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+.doc-list li.is-error { border-color: var(--danger); }
+.doc-type { min-width: 40px; text-align: center; font-size: 11px; font-weight: 700; text-transform: uppercase; padding: 3px 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-strong); }
+.doc-main { display: flex; flex-direction: column; min-width: 0; font-size: 13.5px; line-height: 1.35; }
+.doc-main strong { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doc-main span { color: var(--muted); font-size: 12.5px; }
+.is-error .doc-main span { color: var(--danger); }
+.btn-danger:hover:not(:disabled) { color: var(--danger); border-color: var(--danger); background: var(--danger-soft); }
+.btn:disabled { opacity: .5; }
+
 /* ------------------------------------------------------------------ responsive */
 @media (max-width: 960px) {
   .layout { grid-template-columns: minmax(0, 1fr); position: relative; }
@@ -221,6 +273,8 @@ button:disabled { cursor: not-allowed; }
   .msg-user .bubble { max-width: 90%; }
   .msg-assistant { grid-template-columns: minmax(0, 1fr); }
   .avatar { display: none; }
+  .modal { padding: 16px; }
+  .admin-row { flex-direction: column; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -76,7 +76,7 @@ function MessageView({ message, selected, onCite, onSelect }: Props) {
               <i />
               <i />
             </span>
-            Searching the book…
+            Searching the documents…
           </p>
         ) : (
           <div className="prose">

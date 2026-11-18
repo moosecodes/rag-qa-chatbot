@@ -40,14 +40,14 @@ export default function Composer({ value, onChange, onSend, onStop, busy, maxCha
   return (
     <form className="composer" onSubmit={submit}>
       <label htmlFor="question" className="sr-only">
-        Ask a question about Power BI
+        Ask a question about the documents
       </label>
       <textarea
         id="question"
         ref={ref}
         rows={1}
         value={value}
-        placeholder="Ask about dashboards, data refresh, DAX, sharing…"
+        placeholder="Ask a question about your documents…"
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
         aria-invalid={over}

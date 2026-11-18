@@ -21,15 +21,18 @@ class Decision:
 
 
 class RateLimiter:
-    """Sliding-window limits per client key (per minute and per day)."""
+    """Sliding-window limits per client key (per minute and per day by default).
+    `windows` overrides them with (seconds, limit, name) tuples, each at most a day."""
 
-    def __init__(self, per_minute: int, per_day: int, clock=time.time):
-        self.windows = ((60, per_minute, "minute"), (86_400, per_day, "day"))
+    def __init__(self, per_minute: int, per_day: int, clock=time.time,
+                 windows: tuple[tuple[int, int, str], ...] | None = None):
+        self.windows = windows or ((60, per_minute, "minute"), (86_400, per_day, "day"))
         self.clock = clock
         self._hits: dict[str, deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
 
-    def check(self, key: str) -> Decision:
+    def check(self, key: str, record: bool = True) -> Decision:
+        """Allow and count a hit, or refuse. record=False only asks (nothing is counted)."""
         now = self.clock()
         with self._lock:
             hits = self._hits[key]
@@ -42,6 +45,8 @@ class RateLimiter:
                 if len(recent) >= limit:
                     retry = int(window - (now - recent[0])) + 1
                     return Decision(False, retry, f"Rate limit: {limit} questions per {name}.")
+            if not record:
+                return Decision(True)
             hits.append(now)
             if len(self._hits) > 50_000:  # bound memory under a flood of unique keys
                 self._evict(now)

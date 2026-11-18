@@ -7,6 +7,8 @@ export interface Source {
   pages: string;
   similarity: number;
   text: string;
+  document?: string; // file the passage came from
+  location?: string; // "p. 12", "rows 4–9" or "" (Word files have no page numbers)
 }
 
 export interface Metrics {
@@ -46,9 +48,37 @@ export interface ChatMessage {
 
 export interface AppInfo {
   title: string;
-  document: string;
+  documents: string[];
   chat_model: string;
   chunks: number;
   max_question_chars: number;
   suggestions: string[];
+  uploads_enabled: boolean;
+}
+
+export interface DocumentInfo {
+  name: string;
+  type: string;
+  pages: number;
+  chunks: number;
+  bytes: number;
+  indexed_at: string;
+  error: string; // set when the file is in the library but could not be indexed
+}
+
+export interface LibraryState {
+  documents: DocumentInfo[];
+  chunks: number;
+  uploads_enabled: boolean;
+  accepted: string[];
+  max_upload_mb: number;
+}
+
+export interface UploadResult {
+  name: string;
+  status: "added" | "replaced" | "error";
+  pages: number;
+  chunks: number;
+  message: string;
+  from_zip: string;
 }

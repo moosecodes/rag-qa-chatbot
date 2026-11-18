@@ -9,15 +9,24 @@ Fixes over the v0.0.1 notebook:
   tiny fragments.
 * Chunks are built across page boundaries within a chapter, so chunk size actually
   matters (previously every page was smaller than the chunk size -> 1 chunk per page).
+
+Supported inputs: PDF, Word (.docx, legacy .doc) and Excel (.xlsx/.xlsm, legacy .xls).
+Legacy formats are converted with LibreOffice (`soffice`) when it is installed. ZIP
+archives are unpacked by `extract_zip` before ingestion.
 """
 
 from __future__ import annotations
 
 import hashlib
+import io
 import re
+import shutil
+import subprocess
+import tempfile
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable
+from typing import Iterable, Iterator
 
 import tiktoken
 from pypdf import PdfReader
@@ -56,6 +65,22 @@ class Page:
     label: str
     chapter: int | None
     section: str
+    unit: str = "page"  # what `label` counts: "page", "row" (spreadsheets) or "" (none)
+
+
+class DocumentError(ValueError):
+    """A file that cannot be read (unsupported, corrupt, encrypted, no text...)."""
+
+
+PDF_EXTS = {".pdf"}
+WORD_EXTS = {".docx"}
+EXCEL_EXTS = {".xlsx", ".xlsm"}
+LEGACY_EXTS = {".doc": "docx", ".xls": "xlsx"}  # converted with LibreOffice
+SUPPORTED_EXTS = PDF_EXTS | WORD_EXTS | EXCEL_EXTS | set(LEGACY_EXTS)
+
+
+def is_supported(name: str) -> bool:
+    return Path(name).suffix.lower() in SUPPORTED_EXTS
 
 
 def parse_header(raw: str) -> tuple[PageHeader | None, str]:
@@ -112,7 +137,8 @@ def clean_text(text: str) -> str:
     return t.strip()
 
 
-def load_pdf(path: Path, keep_unheaded: bool | None = None) -> list[Page]:
+def load_pdf(path: Path, keep_unheaded: bool | None = None,
+             source: str | None = None) -> list[Page]:
     """Load one PDF into cleaned pages.
 
     If the PDF has running headers, only pages with a body header are kept (drops
@@ -140,18 +166,240 @@ def load_pdf(path: Path, keep_unheaded: bool | None = None) -> list[Page]:
             section = (
                 f"Chapter {chapter}: {header.title}" if chapter is not None else header.title
             )
-        pages.append(Page(text, path.name, idx, label, chapter, section))
+        pages.append(Page(text, source or path.name, idx, label, chapter, section))
     return pages
+
+
+# ------------------------------------------------------------------------ Word / Excel
+
+def _cell_text(v) -> str:
+    if v is None:
+        return ""
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    if hasattr(v, "isoformat"):  # datetime / date / time
+        s = v.isoformat()
+        return s[:-9] if s.endswith("T00:00:00") else s
+    return re.sub(r"\s+", " ", str(v)).strip()
+
+
+def _row_text(header: list[str], cells: list[str]) -> str:
+    """'Region: West; Sales: 120' - repeating headers keeps each row meaningful alone."""
+    parts = []
+    for i, v in enumerate(cells):
+        if not v:
+            continue
+        h = header[i] if i < len(header) else ""
+        parts.append(f"{h}: {v}" if h and h != v else v)
+    return "; ".join(parts)
+
+
+def _table_lines(rows: list[list[str]]) -> list[str]:
+    rows = [r for r in rows if any(r)]
+    if len(rows) < 2:
+        return [" | ".join(c for c in r if c) for r in rows]
+    header, *body = rows
+    return [t for r in body if (t := _row_text(header, r))]
+
+
+_MIN_SECTION_TOKENS = 30
+
+
+def load_docx(path: Path, source: str | None = None) -> list[Page]:
+    """One Page per top-level heading (Title / Heading 1); sub-headings stay inline.
+    Word files have no reliable page numbers, so pages carry no label."""
+    from docx import Document
+    from docx.table import Table
+
+    try:
+        doc = Document(str(path))
+    except Exception as e:  # zipfile.BadZipFile, KeyError, lxml errors...
+        raise DocumentError(f"not a readable Word document ({type(e).__name__})") from e
+
+    sections: list[tuple[str, list[str]]] = [("", [])]
+    for block in doc.iter_inner_content():
+        if isinstance(block, Table):
+            rows = []
+            for row in block.rows:
+                cells: list[str] = []
+                for c in row.cells:  # merged cells repeat; keep one copy
+                    t = _cell_text(c.text)
+                    cells.append("" if cells and t == cells[-1] else t)
+                rows.append(cells)
+            sections[-1][1].extend(_table_lines(rows))
+            continue
+        text = re.sub(r"\s+", " ", block.text).strip()
+        if not text:
+            continue
+        style = ((block.style.name if block.style is not None else "") or "").lower()
+        if style in ("title", "heading 1"):
+            sections.append((text, [text]))
+        elif style.startswith("heading"):
+            sections[-1][1].append(text)
+        elif style.startswith("list"):
+            sections[-1][1].append(f"• {text}")
+        else:
+            sections[-1][1].append(text)
+
+    # Merge sections too small to survive chunking into the next one.
+    merged: list[tuple[str, list[str]]] = []
+    carry: list[str] = []
+    carry_title = ""
+    for title, paras in sections:
+        paras = carry + paras
+        title = carry_title or title
+        if count_tokens("\n".join(paras)) < _MIN_SECTION_TOKENS:
+            carry, carry_title = paras, title
+            continue
+        merged.append((title, paras))
+        carry, carry_title = [], ""
+    if carry:
+        if merged:
+            merged[-1][1].extend(carry)
+        else:
+            merged.append((carry_title, carry))
+
+    src = source or path.name
+    return [Page("\n".join(paras), src, i, "", None, title, unit="")
+            for i, (title, paras) in enumerate(merged) if paras]
+
+
+def load_xlsx(path: Path, source: str | None = None) -> list[Page]:
+    """One Page per data row. The first row with 2+ filled cells is the header; each row is
+    rendered as 'Header: value; ...' and labelled with its spreadsheet row number."""
+    from openpyxl import load_workbook
+
+    try:
+        wb = load_workbook(str(path), read_only=True, data_only=True)
+    except Exception as e:
+        raise DocumentError(f"not a readable Excel workbook ({type(e).__name__})") from e
+
+    src = source or path.name
+    pages: list[Page] = []
+    try:
+        for ws in wb.worksheets:
+            if not hasattr(ws, "iter_rows"):  # chartsheet
+                continue
+            section = f"Sheet: {ws.title}"
+            header: list[str] | None = None
+            for r, row in enumerate(ws.iter_rows(values_only=True), 1):
+                cells = [_cell_text(v) for v in row]
+                filled = [c for c in cells if c]
+                if not filled:
+                    continue
+                if header is None and len(filled) >= 2:
+                    header = cells
+                    continue
+                text = _row_text(header or [], cells)
+                pages.append(Page(text, src, r - 1, str(r), None, section, unit="row"))
+    finally:
+        wb.close()
+    return pages
+
+
+# ----------------------------------------------------------------- legacy (.doc/.xls)
+
+def find_soffice() -> str | None:
+    for name in ("soffice", "libreoffice"):
+        if exe := shutil.which(name):
+            return exe
+    mac = Path("/Applications/LibreOffice.app/Contents/MacOS/soffice")
+    return str(mac) if mac.exists() else None
+
+
+def convert_legacy(path: Path, out_dir: Path, timeout: int = 180) -> Path:
+    """Convert .doc -> .docx or .xls -> .xlsx with headless LibreOffice."""
+    target = LEGACY_EXTS[path.suffix.lower()]
+    exe = find_soffice()
+    if not exe:
+        raise DocumentError(
+            f"{path.suffix} files need LibreOffice to convert them (not installed here); "
+            f"re-save the file as .{target} or install LibreOffice")
+    with tempfile.TemporaryDirectory() as profile:
+        try:
+            subprocess.run(
+                [exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless",
+                 "--norestore", "--convert-to", target, "--outdir", str(out_dir), str(path)],
+                capture_output=True, timeout=timeout, check=False)
+        except subprocess.TimeoutExpired as e:
+            raise DocumentError("conversion timed out") from e
+    out = out_dir / f"{path.stem}.{target}"
+    if not out.exists():
+        raise DocumentError(f"LibreOffice could not convert this {path.suffix} file")
+    return out
+
+
+# ------------------------------------------------------------------------ dispatch
+
+def load_file(path: Path, source: str | None = None) -> list[Page]:
+    """Load any supported file into Pages. `source` overrides the name stored in metadata
+    (used when parsing a temporary copy of an upload)."""
+    source = source or path.name
+    ext = path.suffix.lower()
+    if ext in PDF_EXTS:
+        try:
+            return load_pdf(path, source=source)
+        except DocumentError:
+            raise
+        except Exception as e:  # pypdf errors: encrypted, truncated, not a PDF...
+            raise DocumentError(f"not a readable PDF ({type(e).__name__})") from e
+    if ext in WORD_EXTS:
+        return load_docx(path, source)
+    if ext in EXCEL_EXTS:
+        return load_xlsx(path, source)
+    if ext in LEGACY_EXTS:
+        with tempfile.TemporaryDirectory() as tmp:
+            return load_file(convert_legacy(path, Path(tmp)), source)
+    raise DocumentError(f"unsupported file type {ext or '(none)'}")
+
+
+def supported_files(docs_dir: Path) -> list[Path]:
+    """Supported documents directly inside docs_dir (hidden/temporary files ignored)."""
+    if not docs_dir.is_dir():
+        return []
+    return sorted(p for p in docs_dir.iterdir()
+                  if p.is_file() and not p.name.startswith(".") and is_supported(p.name))
 
 
 def load_documents(docs_dir: Path) -> list[Page]:
-    pdfs = sorted(docs_dir.glob("*.pdf"))
-    if not pdfs:
-        raise FileNotFoundError(f"No PDF files found in {docs_dir}")
+    files = supported_files(docs_dir)
+    if not files:
+        raise FileNotFoundError(f"No supported documents found in {docs_dir}")
     pages: list[Page] = []
-    for pdf in pdfs:
-        pages.extend(load_pdf(pdf))
+    for f in files:
+        pages.extend(load_file(f))
     return pages
+
+
+# ------------------------------------------------------------------------------ ZIP
+
+def extract_zip(data: bytes, max_files: int = 200, max_total_bytes: int = 500_000_000
+                ) -> Iterator[tuple[str, bytes]]:
+    """Yield (basename, bytes) for each supported file in a ZIP. Folders are flattened;
+    nested archives, hidden files and macOS metadata are skipped. Sizes are checked
+    against what is actually decompressed, not the (forgeable) header values."""
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile as e:
+        raise DocumentError("not a valid ZIP archive") from e
+    total = count = 0
+    with zf:
+        for info in zf.infolist():
+            name = Path(info.filename.replace("\\", "/")).name
+            if (info.is_dir() or not name or name.startswith(".")
+                    or "__MACOSX" in info.filename or not is_supported(name)):
+                continue
+            count += 1
+            if count > max_files:
+                raise DocumentError(f"ZIP contains more than {max_files} documents")
+            buf = bytearray()
+            with zf.open(info) as fh:
+                while chunk := fh.read(1 << 20):
+                    buf += chunk
+                    if total + len(buf) > max_total_bytes:
+                        raise DocumentError("ZIP contents are too large")
+            total += len(buf)
+            yield name, bytes(buf)
 
 
 # --------------------------------------------------------------------------- chunking
@@ -163,9 +411,10 @@ class Chunk:
     source: str
     section: str
     chapter: int | None
-    pages: list[str] = field(default_factory=list)  # printed page labels
+    pages: list[str] = field(default_factory=list)  # printed page labels / row numbers
     index: int = 0
     tokens: int = 0
+    unit: str = "page"
 
     @property
     def id(self) -> str:
@@ -187,6 +436,7 @@ class Chunk:
             "page_range": self.page_range,
             "chunk_index": self.index,
             "tokens": self.tokens,
+            "unit": self.unit,
         }
 
 
@@ -224,16 +474,19 @@ def chunk_pages(
 
     chunks: list[Chunk] = []
 
-    def emit(buf, source, section, chapter):
+    def emit(buf, source, section, chapter, kind):
         text = "\n".join(u[0] for u in buf).strip()
         n = count_tokens(text)
-        if n < min_tokens:
+        # Tiny PDF fragments are extraction noise; a small sheet or short Word section is
+        # real content (Word sections are already merged to a useful size).
+        if n < min_tokens and (kind == "page" or not text):
             return
         labels: list[str] = []
         for _, lbl, _ in buf:
-            if lbl not in labels:
+            if lbl and lbl not in labels:
                 labels.append(lbl)
-        chunks.append(Chunk(text, source, section, chapter, labels, len(chunks), n))
+        chunks.append(Chunk(text, source, section, chapter, labels, len(chunks), n,
+                            kind if labels else ""))
 
     # group consecutive pages by (source, section)
     groups: list[list[Page]] = []
@@ -244,7 +497,7 @@ def chunk_pages(
             groups.append([p])
 
     for group in groups:
-        src, sec, ch = group[0].source, group[0].section, group[0].chapter
+        src, sec, ch, kind = group[0].source, group[0].section, group[0].chapter, group[0].unit
         buf: list[tuple[str, str, int]] = []
         size = 0
         new_since_emit = False
@@ -252,7 +505,7 @@ def chunk_pages(
             # each unit costs its tokens + 1 for the "\n" that joins it to the next
             for unit in _units(page, chunk_tokens - 1):
                 if buf and size + unit[2] + 1 > chunk_tokens:
-                    emit(buf, src, sec, ch)
+                    emit(buf, src, sec, ch, kind)
                     # carry overlap from the tail
                     tail, t = [], 0
                     for u in reversed(buf):
@@ -269,7 +522,7 @@ def chunk_pages(
                 size += unit[2] + 1
                 new_since_emit = True
         if buf and new_since_emit:
-            emit(buf, src, sec, ch)
+            emit(buf, src, sec, ch, kind)
 
     for i, c in enumerate(chunks):
         c.index = i

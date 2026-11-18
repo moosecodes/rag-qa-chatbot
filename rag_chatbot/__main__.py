@@ -1,20 +1,28 @@
 """Command line interface.
 
-    python -m rag_chatbot ingest [--rebuild]   build/refresh the vector index
-    python -m rag_chatbot chat                 interactive chat with memory
-    python -m rag_chatbot ask "question"       one-shot question
-    python -m rag_chatbot eval [--no-judge] [--sweep]
+    python -m rag_chatbot add FILE [FILE...]   add PDF / Word / Excel files or ZIPs of them
+    python -m rag_chatbot remove NAME [NAME...] remove documents from the library
+    python -m rag_chatbot list                  list indexed documents
+    python -m rag_chatbot ingest [--rebuild]    sync the index with DOCS_DIR
+    python -m rag_chatbot chat                  interactive chat with memory
+    python -m rag_chatbot ask "question"        one-shot question
+    python -m rag_chatbot eval [--docs DIR] [--no-judge] [--sweep]
+                                                Power BI benchmark (its own index)
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import textwrap
+from pathlib import Path
 
 from .chat import ChatResult, build_chatbot
-from .config import get_settings
+from .config import PROJECT_ROOT, get_settings
+
+EVAL_COLLECTION = "eval-benchmark"
 
 
 def _print_result(res: ChatResult, show_sources: bool = True, show_metrics: bool = False):
@@ -30,14 +38,63 @@ def _print_result(res: ChatResult, show_sources: bool = True, show_metrics: bool
     print()
 
 
-def cmd_ingest(args):
+def _store():
     from .llm import LLMClient
     from .vectorstore import VectorStore
 
     s = get_settings()
-    store = VectorStore(s, LLMClient(s))
-    manifest = store.build(rebuild=args.rebuild)
+    return VectorStore(s, LLMClient(s))
+
+
+def _library(store):
+    from .library import DocumentLibrary
+
+    return DocumentLibrary(store)
+
+
+def cmd_ingest(args):
+    manifest = _store().build(rebuild=args.rebuild)
     print(json.dumps(manifest, indent=2))
+
+
+def cmd_add(args):
+    store = _store()
+    store.build(progress=None)  # pick up any files copied into DOCS_DIR by hand
+    lib = _library(store)
+    failed = False
+    for f in args.files:
+        path = Path(f)
+        if not path.is_file():
+            print(f"  {f}: not found", file=sys.stderr)
+            failed = True
+            continue
+        for r in lib.add_path(path, progress=print):
+            where = f" (from {r.from_zip})" if r.from_zip else ""
+            if r.status == "error":
+                failed = True
+                print(f"  {r.name}{where}: ERROR {r.message}", file=sys.stderr)
+            else:
+                print(f"  {r.name}{where}: {r.status}, {r.pages} pages -> {r.chunks} chunks")
+    if failed:
+        sys.exit(1)
+
+
+def cmd_remove(args):
+    lib = _library(_store())
+    missing = [n for n in args.names if not lib.remove(n)]
+    for n in args.names:
+        print(f"  {n}: {'not in the library' if n in missing else 'removed'}")
+    if missing:
+        sys.exit(1)
+
+
+def cmd_list(_args):
+    docs = _library(_store()).list()
+    if not docs:
+        print("No documents. Add some with: python -m rag_chatbot add FILE")
+    for d in docs:
+        detail = f"ERROR {d['error']}" if d["error"] else f"{d['pages']} pages, {d['chunks']} chunks"
+        print(f"  {d['name']}  ({detail})")
 
 
 def cmd_ask(args):
@@ -53,7 +110,7 @@ def cmd_chat(_args):
     bot = build_chatbot()
     history: list[dict] = []
     show_metrics = False
-    print("Power BI documentation assistant. Commands: /reset  /metrics  /quit\n")
+    print("Document assistant. Commands: /reset  /metrics  /quit\n")
     while True:
         try:
             q = input("You: ").strip()
@@ -80,9 +137,17 @@ def cmd_chat(_args):
 
 
 def cmd_eval(args):
+    """The golden set targets the Power BI book, so eval indexes that book into its own
+    collection; the uploaded-documents index is never touched."""
     from .evaluate import run
 
-    bot = build_chatbot()
+    docs = Path(args.docs)
+    docs = docs if docs.is_absolute() else PROJECT_ROOT / docs
+    if not any(docs.glob("*.pdf")):
+        raise RuntimeError(f"No benchmark PDF in {docs}. Pass --docs DIR (the folder holding "
+                           "Introducing_Power_BI.pdf) or set EVAL_DOCS_DIR.")
+    s = get_settings(docs_dir=docs, collection_name=EVAL_COLLECTION)
+    bot = build_chatbot(s)
     run(bot, use_judge=not args.no_judge, sweep=args.sweep)
 
 
@@ -91,7 +156,18 @@ def main(argv=None):
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    sp = sub.add_parser("ingest", help="build the vector index")
+    sp = sub.add_parser("add", help="add documents (PDF, .docx/.doc, .xlsx/.xls, .zip)")
+    sp.add_argument("files", nargs="+")
+    sp.set_defaults(func=cmd_add)
+
+    sp = sub.add_parser("remove", help="remove documents by name")
+    sp.add_argument("names", nargs="+")
+    sp.set_defaults(func=cmd_remove)
+
+    sp = sub.add_parser("list", help="list indexed documents")
+    sp.set_defaults(func=cmd_list)
+
+    sp = sub.add_parser("ingest", help="sync the vector index with DOCS_DIR")
     sp.add_argument("--rebuild", action="store_true", help="drop and re-embed this collection")
     sp.set_defaults(func=cmd_ingest)
 
@@ -103,7 +179,9 @@ def main(argv=None):
     sp.add_argument("--json", action="store_true")
     sp.set_defaults(func=cmd_ask)
 
-    sp = sub.add_parser("eval", help="run the evaluation suite")
+    sp = sub.add_parser("eval", help="run the Power BI benchmark evaluation")
+    sp.add_argument("--docs", default=os.environ.get("EVAL_DOCS_DIR") or "powerbi_docs",
+                    help="folder with the benchmark PDF (default: powerbi_docs)")
     sp.add_argument("--no-judge", action="store_true", help="skip LLM-as-judge scoring")
     sp.add_argument("--sweep", action="store_true", help="also compare chunk sizes")
     sp.set_defaults(func=cmd_eval)
