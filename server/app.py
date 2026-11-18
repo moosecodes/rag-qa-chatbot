@@ -1,7 +1,10 @@
-"""FastAPI web server: streams RAG answers over Server-Sent Events, manages the document
-library (admin-only uploads) and serves the React UI.
+"""FastAPI web server: Google sign-in, a private document library per user, RAG answers
+streamed over Server-Sent Events, and the React UI.
 
     uvicorn server.app:app --reload          (dev; React dev server proxies /api here)
+
+Every /api route except health and the sign-in flow needs a signed-in user, and every
+document operation is scoped to that user's own workspace (server/users.py).
 """
 
 from __future__ import annotations
@@ -10,22 +13,27 @@ import hmac
 import json
 import logging
 import os
+import secrets
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Callable, Iterator, Literal
+from urllib.parse import quote, urlsplit
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from rag_chatbot.chat import RAGChatbot, build_chatbot
+from rag_chatbot.chat import RAGChatbot
 from rag_chatbot.config import PROJECT_ROOT
-from rag_chatbot.library import ACCEPTED_EXTS, DocumentLibrary
+from rag_chatbot.library import ACCEPTED_EXTS
 
+from . import auth
+from .auth import SESSION_COOKIE, STATE_COOKIE, AuthError, Signer, User
 from .limits import DailyBudget, RateLimiter
+from .users import UserRegistry, Workspace
 
 log = logging.getLogger("server")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -56,13 +64,27 @@ class WebSettings:
         ("1", "true", "yes"))
     cors_origins: list[str] = field(default_factory=lambda: [
         o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()])
-    # Uploads/deletes require "Authorization: Bearer <ADMIN_TOKEN>". Unset = disabled.
-    admin_token: str = field(default_factory=lambda: os.environ.get("ADMIN_TOKEN", ""))
     max_upload_mb: int = field(default_factory=lambda: _env_int("MAX_UPLOAD_MB", 100))
     max_upload_files: int = field(default_factory=lambda: _env_int("MAX_UPLOAD_FILES", 50))
-    # Wrong-token attempts per client IP before it is locked out of the admin endpoints.
-    admin_failures_per_hour: int = field(
-        default_factory=lambda: _env_int("ADMIN_FAILURES_PER_HOUR", 10))
+    # Per-user library caps.
+    max_user_docs: int = field(default_factory=lambda: _env_int("MAX_USER_DOCS", 20))
+    max_user_mb: int = field(default_factory=lambda: _env_int("MAX_USER_MB", 50))
+
+    # --- Google sign-in ---
+    google_client_id: str = field(default_factory=lambda: os.environ.get("GOOGLE_CLIENT_ID", ""))
+    google_client_secret: str = field(
+        default_factory=lambda: os.environ.get("GOOGLE_CLIENT_SECRET", ""))
+    # Public origin, e.g. https://ats.moosecodes.net (the redirect URI is
+    # PUBLIC_URL/api/auth/callback). Empty = taken from the request (local dev only).
+    public_url: str = field(default_factory=lambda: os.environ.get("PUBLIC_URL", "").rstrip("/"))
+    # Signs session cookies. Empty = random per process (everyone is signed out on restart).
+    session_secret: str = field(default_factory=lambda: os.environ.get("SESSION_SECRET", ""))
+    session_days: int = field(default_factory=lambda: _env_int("SESSION_DAYS", 7))
+    # Sign-in attempts per client IP per minute.
+    login_per_minute: int = field(default_factory=lambda: _env_int("LOGIN_PER_MINUTE", 20))
+    # Owner of documents uploaded before sign-in existed; moved to them on first sign-in.
+    legacy_owner_email: str = field(
+        default_factory=lambda: os.environ.get("LEGACY_OWNER_EMAIL", ""))
 
 
 # ----------------------------------------------------------------------------- schemas
@@ -94,35 +116,69 @@ def sse(event: dict) -> str:
     return f"event: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
 
 
+def default_registry(web: "WebSettings") -> UserRegistry:
+    from rag_chatbot.config import get_settings
+    from rag_chatbot.llm import LLMClient
+
+    settings = get_settings()
+    return UserRegistry(settings, LLMClient(settings), legacy_owner=web.legacy_owner_email,
+                        max_docs=web.max_user_docs, max_bytes=web.max_user_mb * 1024 * 1024)
+
+
 def create_app(
-    bot_factory: Callable[[], RAGChatbot] = build_chatbot,
+    registry_factory: Callable[[], UserRegistry] | None = None,
     web: WebSettings | None = None,
     serve_frontend: bool = True,
 ) -> FastAPI:
     web = web or WebSettings()
+    registry_factory = registry_factory or (lambda: default_registry(web))
     limiter = RateLimiter(web.rate_per_minute, web.rate_per_day)
-    # Counts only wrong admin tokens (see admin_error), per client IP.
-    auth_failures = RateLimiter(0, 0, windows=((3600, web.admin_failures_per_hour, "hour"),))
-    if web.admin_token and len(web.admin_token) < 16:
-        log.warning("ADMIN_TOKEN is shorter than 16 characters; use a long random value")
+    login_limiter = RateLimiter(web.login_per_minute, 0)
     budget = DailyBudget(web.daily_budget_usd, web.price_in_per_1m, web.price_out_per_1m)
+
+    if not web.session_secret:
+        log.warning("SESSION_SECRET not set: using a random one, so restarts sign everyone out")
+    elif len(web.session_secret) < 32:
+        log.warning("SESSION_SECRET is shorter than 32 characters; use a long random value")
+    sessions = Signer(web.session_secret or secrets.token_urlsafe(48), "session")
+    states = Signer(web.session_secret or secrets.token_urlsafe(48), "oauth-state")
+    signin_ready = bool(web.google_client_id and web.google_client_secret)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        app.state.bot = bot_factory()  # builds the index on first boot if missing
-        app.state.library = DocumentLibrary(app.state.bot.store)
-        log.info("Ready: %s chunks indexed; uploads %s", app.state.bot.store.count(),
-                 "enabled" if web.admin_token else "disabled (ADMIN_TOKEN not set)")
+        app.state.users = registry_factory()
+        log.info("Ready; Google sign-in %s", "configured" if signin_ready else
+                 "NOT configured (set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)")
         yield
 
     app = FastAPI(title="Document RAG Chatbot", lifespan=lifespan, docs_url="/api/docs",
                   openapi_url="/api/openapi.json", redoc_url=None)
     app.state.limiter, app.state.budget, app.state.web = limiter, budget, web
+    app.state.sessions = sessions
 
     if web.cors_origins:
-        app.add_middleware(CORSMiddleware, allow_origins=web.cors_origins,
+        app.add_middleware(CORSMiddleware, allow_origins=web.cors_origins, allow_credentials=True,
                            allow_methods=["GET", "POST", "DELETE"],
-                           allow_headers=["content-type", "authorization"])
+                           allow_headers=["content-type"])
+
+    def public_base(request: Request) -> str:
+        return web.public_url or str(request.base_url).rstrip("/")
+
+    def cookie_secure(request: Request) -> bool:
+        return public_base(request).startswith("https://")
+
+    @app.middleware("http")
+    async def same_origin_writes(request: Request, call_next):
+        """Session cookies are SameSite=Lax; also refuse cross-site writes explicitly."""
+        if request.method in ("POST", "PUT", "PATCH", "DELETE") and (
+                origin := request.headers.get("origin")):
+            own = urlsplit(public_base(request))
+            allowed = {f"{own.scheme}://{own.netloc}", *web.cors_origins}
+            if host := request.headers.get("host"):
+                allowed |= {f"http://{host}", f"https://{host}"}
+            if origin not in allowed:
+                return JSONResponse({"detail": "Cross-site request refused."}, status_code=403)
+        return await call_next(request)
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
@@ -130,74 +186,129 @@ def create_app(
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("X-Frame-Options", "DENY")
         resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        if request.url.path.startswith("/api/"):
+            resp.headers.setdefault("Cache-Control", "no-store")
         return resp
 
+    # ------------------------------------------------------------------- identity
+
+    def current_user(request: Request) -> User | None:
+        return User.from_session(sessions.loads(request.cookies.get(SESSION_COOKIE)))
+
+    def require_user(request: Request) -> User:
+        user = current_user(request)
+        if user is None:
+            raise HTTPException(401, "Please sign in.")
+        return user
+
+    def workspace(request: Request) -> tuple[User, Workspace]:
+        user = require_user(request)
+        return user, request.app.state.users.get(user)
+
     @app.get("/api/health")
-    def health(request: Request):
-        return {"status": "ok", "chunks": request.app.state.bot.store.count()}
+    def health():
+        return {"status": "ok"}
+
+    @app.get("/api/auth/login")
+    def login(request: Request):
+        if not signin_ready:
+            return JSONResponse({"detail": "Google sign-in isn't configured on this server."},
+                                status_code=503)
+        decision = login_limiter.check(client_key(request, web.trust_proxy_headers))
+        if not decision.allowed:
+            return JSONResponse({"detail": "Too many sign-in attempts. Try again shortly."},
+                                status_code=429, headers={"Retry-After": str(decision.retry_after)})
+        attempt = auth.new_login()
+        redirect_uri = f"{public_base(request)}/api/auth/callback"
+        resp = RedirectResponse(auth.authorize_url(web.google_client_id, redirect_uri, attempt),
+                                status_code=302)
+        resp.set_cookie(STATE_COOKIE, states.dumps(attempt, auth.STATE_MAX_AGE),
+                        max_age=auth.STATE_MAX_AGE, httponly=True, samesite="lax",
+                        secure=cookie_secure(request), path="/api/auth")
+        return resp
+
+    def back_home(error: str = "") -> RedirectResponse:
+        resp = RedirectResponse("/" + (f"?auth_error={quote(error)}" if error else ""),
+                                status_code=302)
+        resp.delete_cookie(STATE_COOKIE, path="/api/auth")
+        return resp
+
+    @app.get("/api/auth/callback")
+    async def callback(request: Request):
+        q = request.query_params
+        attempt = states.loads(request.cookies.get(STATE_COOKIE))
+        if q.get("error"):  # e.g. access_denied: not a test user, or cancelled
+            return back_home(q["error"][:40])
+        if not attempt or not hmac.compare_digest(q.get("state", ""), attempt.get("state", "")):
+            return back_home("expired")  # stale tab, replayed link, or forged request
+        if not signin_ready or not q.get("code"):
+            return back_home("failed")
+        try:
+            tokens = await run_in_threadpool(
+                auth.exchange_code, q["code"], web.google_client_id, web.google_client_secret,
+                f"{public_base(request)}/api/auth/callback", attempt["verifier"])
+            user = auth.user_from_id_token(tokens.get("id_token", ""), web.google_client_id,
+                                           attempt["nonce"])
+        except AuthError as e:
+            log.warning("sign-in failed: %s", e)
+            return back_home("failed")
+        log.info("signed in: %s", user.email)
+        resp = back_home()
+        resp.set_cookie(SESSION_COOKIE, sessions.dumps(user.to_session(),
+                                                       web.session_days * 86400),
+                        max_age=web.session_days * 86400, httponly=True, samesite="lax",
+                        secure=cookie_secure(request), path="/")
+        return resp
+
+    @app.post("/api/auth/logout")
+    def logout(request: Request):
+        resp = JSONResponse({"ok": True})
+        resp.delete_cookie(SESSION_COOKIE, path="/")
+        return resp
+
+    @app.get("/api/me")
+    def me(request: Request):
+        user = require_user(request)
+        return {"email": user.email, "name": user.name}
 
     @app.get("/api/info")
     def info(request: Request):
-        bot: RAGChatbot = request.app.state.bot
+        user, ws = workspace(request)
         return {
             "title": "Document Assistant",
-            "documents": [d["name"] for d in request.app.state.library.list()
-                          if not d["error"]],
-            "chat_model": bot.settings.chat_model,
-            "embedding_model": bot.settings.embedding_model,
-            "chunks": bot.store.count(),
+            "user": {"email": user.email, "name": user.name},
+            "documents": [d["name"] for d in ws.library.list() if not d["error"]],
+            "chat_model": ws.bot.settings.chat_model,
+            "embedding_model": ws.bot.settings.embedding_model,
+            "chunks": ws.bot.store.count(),
             "max_question_chars": web.max_question_chars,
             "suggestions": [],
-            "uploads_enabled": bool(web.admin_token),
+            "sync_error": ws.sync_error,
         }
 
     # ------------------------------------------------------------ document library
 
-    def admin_error(request: Request) -> JSONResponse | None:
-        """None if the request carries the admin token, else the error response."""
-        if not web.admin_token:
-            return JSONResponse({"detail": "Uploads are disabled on this server "
-                                           "(ADMIN_TOKEN is not set)."}, status_code=403)
-        key = client_key(request, web.trust_proxy_headers)
-        locked = auth_failures.check(key, record=False)
-        if not locked.allowed:
-            return JSONResponse({"detail": "Too many wrong admin tokens. Try again later."},
-                                status_code=429,
-                                headers={"Retry-After": str(locked.retry_after)})
-        auth = request.headers.get("authorization", "")
-        token = auth[7:].strip() if auth[:7].lower() == "bearer " else ""
-        if not hmac.compare_digest(token.encode(), web.admin_token.encode()):
-            auth_failures.check(key)  # count the failure
-            log.warning("admin auth failed from %s", key)
-            return JSONResponse({"detail": "Wrong or missing admin token."}, status_code=401,
-                                headers={"WWW-Authenticate": "Bearer"})
-        return None
-
-    def library_state(request: Request) -> dict:
+    def library_state(ws: Workspace) -> dict:
         return {
-            "documents": request.app.state.library.list(),
-            "chunks": request.app.state.bot.store.count(),
-            "uploads_enabled": bool(web.admin_token),
+            "documents": ws.library.list(),
+            "chunks": ws.bot.store.count(),
             "accepted": sorted(ACCEPTED_EXTS),
             "max_upload_mb": web.max_upload_mb,
+            "max_docs": web.max_user_docs,
+            "max_user_mb": web.max_user_mb,
+            "used_bytes": ws.library.used_bytes(),
+            "sync_error": ws.sync_error,
         }
 
     @app.get("/api/documents")
     def list_documents(request: Request):
-        return library_state(request)
-
-    @app.get("/api/admin/check")
-    def admin_check(request: Request):
-        if err := admin_error(request):
-            return err
-        return {"ok": True}
+        return library_state(workspace(request)[1])
 
     @app.post("/api/documents")
     async def upload_documents(request: Request):
-        # Auth and size are checked before the body is read, so anonymous clients can't
+        # Sign-in and size are checked before the body is read, so anonymous clients can't
         # make the server spool large uploads to disk.
-        if err := admin_error(request):
-            return err
+        user, ws = workspace(request)
         limit = web.max_upload_mb * 1024 * 1024
         try:
             length = int(request.headers.get("content-length", ""))
@@ -216,28 +327,27 @@ def create_app(
             files = [f for f in form.getlist("files") if hasattr(f, "read")]
             if not files:
                 return JSONResponse({"detail": "No files were uploaded."}, status_code=400)
-            lib: DocumentLibrary = request.app.state.library
             results = []
             for f in files:
                 data = await f.read()
-                for r in await run_in_threadpool(lib.add, f.filename or "document", data):
+                for r in await run_in_threadpool(ws.library.add, f.filename or "document", data):
                     results.append(r.to_dict())
-                    log.info("upload %s: %s %s", r.name, r.status, r.message)
+                    log.info("upload by %s: %s %s %s", user.email, r.name, r.status, r.message)
         finally:
             await form.close()
-        return {"results": results, **library_state(request)}
+        return {"results": results, **library_state(ws)}
 
     @app.delete("/api/documents/{name}")
     def delete_document(name: str, request: Request):
-        if err := admin_error(request):
-            return err
-        if not request.app.state.library.remove(name):
+        user, ws = workspace(request)
+        if not ws.library.remove(name):
             return JSONResponse({"detail": "No such document."}, status_code=404)
-        log.info("deleted document %s", name)
-        return library_state(request)
+        log.info("deleted by %s: %s", user.email, name)
+        return library_state(ws)
 
     @app.post("/api/chat")
     def chat(body: ChatRequest, request: Request):
+        user, ws = workspace(request)
         message = body.message.strip()
         if not message:
             return JSONResponse({"detail": "Please enter a question."}, status_code=422)
@@ -250,19 +360,23 @@ def create_app(
         if not decision.allowed:
             return JSONResponse({"detail": decision.reason}, status_code=503,
                                 headers={"Retry-After": str(decision.retry_after)})
-        key = client_key(request, web.trust_proxy_headers)
-        decision = limiter.check(key)
+        decision = limiter.check(f"user:{user.id}")  # per account, not per IP
         if not decision.allowed:
             return JSONResponse({"detail": decision.reason}, status_code=429,
                                 headers={"Retry-After": str(decision.retry_after)})
 
-        bot: RAGChatbot = request.app.state.bot
+        bot: RAGChatbot = ws.bot
         history = [m.model_dump() for m in body.history]
         return StreamingResponse(
             _stream(bot, budget, message, history),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
+
+    @app.api_route("/api/{path:path}", methods=["GET", "POST", "DELETE", "PUT", "PATCH"],
+                   include_in_schema=False)
+    def api_not_found(path: str):  # unknown API paths must not fall through to the UI
+        return Response(status_code=404)
 
     if serve_frontend and FRONTEND_DIST.is_dir():
         app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")
