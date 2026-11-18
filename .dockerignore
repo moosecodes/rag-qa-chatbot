@@ -13,4 +13,5 @@ tests
 docs
 frontend/node_modules
 frontend/dist
-powerbi_docs/*.zip
+powerbi_docs
+documents

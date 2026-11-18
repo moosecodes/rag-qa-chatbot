@@ -1,0 +1,21 @@
+# Self-hosted deploy behind a reverse proxy.
+#   docker compose up -d --build
+# The app trusts X-Forwarded-For, so it must only be reachable through the proxy that sets
+# it. BIND_ADDR picks the interface: 127.0.0.1 for a proxy on the host, or a Docker bridge
+# gateway (e.g. 172.30.77.1) when the proxy is itself a container on that bridge.
+services:
+  app:
+    build: .
+    image: rag-qa-chatbot
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:${HOST_PORT:-8080}:8080"
+    # Uploaded documents and their index persist across rebuilds and restarts.
+    volumes:
+      - documents:/app/documents
+      - index:/app/chroma_db
+
+volumes:
+  documents:
+  index:

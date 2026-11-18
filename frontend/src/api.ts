@@ -1,5 +1,5 @@
 import { SSEParser } from "./sse";
-import type { AppInfo, ChatEvent, ChatMessage } from "./types";
+import type { AppInfo, ChatEvent, ChatMessage, LibraryState, UploadResult } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -26,6 +26,42 @@ async function errorFrom(res: Response): Promise<ApiError> {
 
 export async function fetchInfo(): Promise<AppInfo> {
   const res = await fetch("/api/info");
+  if (!res.ok) throw await errorFrom(res);
+  return res.json();
+}
+
+// ------------------------------------------------------------------ document library
+
+const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+export async function fetchLibrary(): Promise<LibraryState> {
+  const res = await fetch("/api/documents");
+  if (!res.ok) throw await errorFrom(res);
+  return res.json();
+}
+
+/** Resolves if the admin token is accepted, otherwise throws an ApiError. */
+export async function checkAdmin(token: string): Promise<void> {
+  const res = await fetch("/api/admin/check", { headers: bearer(token) });
+  if (!res.ok) throw await errorFrom(res);
+}
+
+export async function uploadDocuments(
+  files: File[],
+  token: string,
+): Promise<LibraryState & { results: UploadResult[] }> {
+  const form = new FormData();
+  for (const f of files) form.append("files", f, f.name);
+  const res = await fetch("/api/documents", { method: "POST", headers: bearer(token), body: form });
+  if (!res.ok) throw await errorFrom(res);
+  return res.json();
+}
+
+export async function deleteDocument(name: string, token: string): Promise<LibraryState> {
+  const res = await fetch(`/api/documents/${encodeURIComponent(name)}`, {
+    method: "DELETE",
+    headers: bearer(token),
+  });
   if (!res.ok) throw await errorFrom(res);
   return res.json();
 }

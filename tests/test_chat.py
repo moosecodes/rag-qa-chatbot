@@ -28,7 +28,7 @@ def test_answer_with_sources_and_metrics(make_bot):
     assert {"retrieval_s", "generation_s", "latency_s"} <= res.metrics.keys()
     system, user = llm.chat_calls[0][0], llm.chat_calls[0][-1]
     assert system == {"role": "system", "content": SYSTEM_PROMPT}
-    assert "[1] (Chapter 1: Intro, p. 100)" in user["content"]  # citations get page metadata
+    assert "[1] (book.pdf · Chapter 1: Intro, p. 100)" in user["content"]  # document + page
 
 
 def test_off_topic_refuses_without_calling_llm(make_bot):

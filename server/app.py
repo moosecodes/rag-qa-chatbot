@@ -1,10 +1,12 @@
-"""FastAPI web server: streams RAG answers over Server-Sent Events and serves the React UI.
+"""FastAPI web server: streams RAG answers over Server-Sent Events, manages the document
+library (admin-only uploads) and serves the React UI.
 
     uvicorn server.app:app --reload          (dev; React dev server proxies /api here)
 """
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import os
@@ -13,6 +15,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Iterator, Literal
 
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -20,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from rag_chatbot.chat import RAGChatbot, build_chatbot
 from rag_chatbot.config import PROJECT_ROOT
+from rag_chatbot.library import ACCEPTED_EXTS, DocumentLibrary
 
 from .limits import DailyBudget, RateLimiter
 
@@ -27,13 +31,6 @@ log = logging.getLogger("server")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
-
-SUGGESTIONS = [
-    "What is the difference between Power BI Desktop and the Power BI service?",
-    "How do I schedule a data refresh?",
-    "What is DirectQuery and when should I avoid it?",
-    "How does row-level security work?",
-]
 
 
 def _env_int(name: str, default: int) -> int:
@@ -59,6 +56,13 @@ class WebSettings:
         ("1", "true", "yes"))
     cors_origins: list[str] = field(default_factory=lambda: [
         o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()])
+    # Uploads/deletes require "Authorization: Bearer <ADMIN_TOKEN>". Unset = disabled.
+    admin_token: str = field(default_factory=lambda: os.environ.get("ADMIN_TOKEN", ""))
+    max_upload_mb: int = field(default_factory=lambda: _env_int("MAX_UPLOAD_MB", 100))
+    max_upload_files: int = field(default_factory=lambda: _env_int("MAX_UPLOAD_FILES", 50))
+    # Wrong-token attempts per client IP before it is locked out of the admin endpoints.
+    admin_failures_per_hour: int = field(
+        default_factory=lambda: _env_int("ADMIN_FAILURES_PER_HOUR", 10))
 
 
 # ----------------------------------------------------------------------------- schemas
@@ -79,9 +83,6 @@ def client_key(request: Request, trust_proxy: bool) -> str:
     """Client identity for rate limiting. Proxy headers are only honoured when the app is
     known to sit behind a proxy (TRUST_PROXY_HEADERS), since clients can forge them."""
     if trust_proxy:
-        # Set by Fly.io's edge, which overwrites any client-supplied value.
-        if ip := request.headers.get("fly-client-ip"):
-            return ip.strip()
         # Each proxy appends the address it saw, so only the right-most entry is
         # trustworthy; the left-most can be anything the client sent.
         if xff := request.headers.get("x-forwarded-for"):
@@ -100,21 +101,28 @@ def create_app(
 ) -> FastAPI:
     web = web or WebSettings()
     limiter = RateLimiter(web.rate_per_minute, web.rate_per_day)
+    # Counts only wrong admin tokens (see admin_error), per client IP.
+    auth_failures = RateLimiter(0, 0, windows=((3600, web.admin_failures_per_hour, "hour"),))
+    if web.admin_token and len(web.admin_token) < 16:
+        log.warning("ADMIN_TOKEN is shorter than 16 characters; use a long random value")
     budget = DailyBudget(web.daily_budget_usd, web.price_in_per_1m, web.price_out_per_1m)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.bot = bot_factory()  # builds the index on first boot if missing
-        log.info("Ready: %s chunks indexed", app.state.bot.store.count())
+        app.state.library = DocumentLibrary(app.state.bot.store)
+        log.info("Ready: %s chunks indexed; uploads %s", app.state.bot.store.count(),
+                 "enabled" if web.admin_token else "disabled (ADMIN_TOKEN not set)")
         yield
 
-    app = FastAPI(title="Power BI RAG Chatbot", lifespan=lifespan, docs_url="/api/docs",
+    app = FastAPI(title="Document RAG Chatbot", lifespan=lifespan, docs_url="/api/docs",
                   openapi_url="/api/openapi.json", redoc_url=None)
     app.state.limiter, app.state.budget, app.state.web = limiter, budget, web
 
     if web.cors_origins:
         app.add_middleware(CORSMiddleware, allow_origins=web.cors_origins,
-                           allow_methods=["GET", "POST"], allow_headers=["content-type"])
+                           allow_methods=["GET", "POST", "DELETE"],
+                           allow_headers=["content-type", "authorization"])
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
@@ -132,14 +140,101 @@ def create_app(
     def info(request: Request):
         bot: RAGChatbot = request.app.state.bot
         return {
-            "title": "Power BI Documentation Assistant",
-            "document": "Introducing Microsoft Power BI (Ferrari & Russo, Microsoft Press, 2016)",
+            "title": "Document Assistant",
+            "documents": [d["name"] for d in request.app.state.library.list()
+                          if not d["error"]],
             "chat_model": bot.settings.chat_model,
             "embedding_model": bot.settings.embedding_model,
             "chunks": bot.store.count(),
             "max_question_chars": web.max_question_chars,
-            "suggestions": SUGGESTIONS,
+            "suggestions": [],
+            "uploads_enabled": bool(web.admin_token),
         }
+
+    # ------------------------------------------------------------ document library
+
+    def admin_error(request: Request) -> JSONResponse | None:
+        """None if the request carries the admin token, else the error response."""
+        if not web.admin_token:
+            return JSONResponse({"detail": "Uploads are disabled on this server "
+                                           "(ADMIN_TOKEN is not set)."}, status_code=403)
+        key = client_key(request, web.trust_proxy_headers)
+        locked = auth_failures.check(key, record=False)
+        if not locked.allowed:
+            return JSONResponse({"detail": "Too many wrong admin tokens. Try again later."},
+                                status_code=429,
+                                headers={"Retry-After": str(locked.retry_after)})
+        auth = request.headers.get("authorization", "")
+        token = auth[7:].strip() if auth[:7].lower() == "bearer " else ""
+        if not hmac.compare_digest(token.encode(), web.admin_token.encode()):
+            auth_failures.check(key)  # count the failure
+            log.warning("admin auth failed from %s", key)
+            return JSONResponse({"detail": "Wrong or missing admin token."}, status_code=401,
+                                headers={"WWW-Authenticate": "Bearer"})
+        return None
+
+    def library_state(request: Request) -> dict:
+        return {
+            "documents": request.app.state.library.list(),
+            "chunks": request.app.state.bot.store.count(),
+            "uploads_enabled": bool(web.admin_token),
+            "accepted": sorted(ACCEPTED_EXTS),
+            "max_upload_mb": web.max_upload_mb,
+        }
+
+    @app.get("/api/documents")
+    def list_documents(request: Request):
+        return library_state(request)
+
+    @app.get("/api/admin/check")
+    def admin_check(request: Request):
+        if err := admin_error(request):
+            return err
+        return {"ok": True}
+
+    @app.post("/api/documents")
+    async def upload_documents(request: Request):
+        # Auth and size are checked before the body is read, so anonymous clients can't
+        # make the server spool large uploads to disk.
+        if err := admin_error(request):
+            return err
+        limit = web.max_upload_mb * 1024 * 1024
+        try:
+            length = int(request.headers.get("content-length", ""))
+        except ValueError:
+            return JSONResponse({"detail": "Content-Length is required."}, status_code=411)
+        if length > limit:
+            return JSONResponse({"detail": f"Uploads are limited to {web.max_upload_mb} MB "
+                                           "per request."}, status_code=413)
+        try:
+            form = await request.form(max_files=web.max_upload_files, max_fields=10)
+        except Exception:  # malformed multipart, too many files
+            return JSONResponse({"detail": "Could not read the upload (send multipart "
+                                           f"'files', at most {web.max_upload_files})."},
+                                status_code=400)
+        try:
+            files = [f for f in form.getlist("files") if hasattr(f, "read")]
+            if not files:
+                return JSONResponse({"detail": "No files were uploaded."}, status_code=400)
+            lib: DocumentLibrary = request.app.state.library
+            results = []
+            for f in files:
+                data = await f.read()
+                for r in await run_in_threadpool(lib.add, f.filename or "document", data):
+                    results.append(r.to_dict())
+                    log.info("upload %s: %s %s", r.name, r.status, r.message)
+        finally:
+            await form.close()
+        return {"results": results, **library_state(request)}
+
+    @app.delete("/api/documents/{name}")
+    def delete_document(name: str, request: Request):
+        if err := admin_error(request):
+            return err
+        if not request.app.state.library.remove(name):
+            return JSONResponse({"detail": "No such document."}, status_code=404)
+        log.info("deleted document %s", name)
+        return library_state(request)
 
     @app.post("/api/chat")
     def chat(body: ChatRequest, request: Request):

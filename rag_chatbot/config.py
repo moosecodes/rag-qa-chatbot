@@ -46,15 +46,16 @@ class Settings:
     )
 
     # --- Storage ---
-    docs_dir: Path = field(default_factory=lambda: _path("DOCS_DIR", "powerbi_docs"))
+    # Uploaded documents live here (PDF, Word, Excel); the index mirrors this folder.
+    docs_dir: Path = field(default_factory=lambda: _path("DOCS_DIR", "documents"))
     persist_dir: Path = field(default_factory=lambda: _path("CHROMA_DIR", "chroma_db"))
     collection_name: str = field(
-        default_factory=lambda: _env("COLLECTION_NAME", "powerbi_docs")
+        default_factory=lambda: _env("COLLECTION_NAME", "documents")
     )
 
     # --- Chunking ---
-    # Pages in this book are short (max ~330 tokens), so chunks are built across
-    # page boundaries within a chapter; otherwise chunk_tokens > 330 is a no-op.
+    # Chunks are built across page boundaries within a section, so short pages (e.g. the
+    # ~330-token pages of the Power BI benchmark book) still produce full-size chunks.
     chunk_tokens: int = field(default_factory=lambda: int(_env("CHUNK_TOKENS", "400")))
     chunk_overlap: int = field(default_factory=lambda: int(_env("CHUNK_OVERLAP", "60")))
     min_chunk_tokens: int = field(

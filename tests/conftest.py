@@ -97,3 +97,38 @@ def sample_chunks():
         "Row-level security restricts the rows a user can see with security roles.",
     ]
     return [make_chunk(t, pages=(str(100 + i),), index=i) for i, t in enumerate(texts)]
+
+
+# ------------------------------------------------------------------ document builders
+
+def write_docx(path: Path, sections, table=None) -> Path:
+    """sections: [(heading, [paragraph, ...]), ...]; table: optional list of rows."""
+    from docx import Document
+
+    doc = Document()
+    for heading, paras in sections:
+        if heading:
+            doc.add_heading(heading, level=1)
+        for p in paras:
+            doc.add_paragraph(p)
+    if table:
+        t = doc.add_table(rows=len(table), cols=len(table[0]))
+        for r, row in enumerate(table):
+            for c, val in enumerate(row):
+                t.cell(r, c).text = val
+    doc.save(str(path))
+    return path
+
+
+def write_xlsx(path: Path, sheets: dict) -> Path:
+    """sheets: {title: [row, ...]} (first sheet replaces the default one)."""
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    wb.remove(wb.active)
+    for title, rows in sheets.items():
+        ws = wb.create_sheet(title)
+        for row in rows:
+            ws.append(row)
+    wb.save(str(path))
+    return path

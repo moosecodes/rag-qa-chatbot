@@ -44,8 +44,8 @@ export default function SourcesPanel({ message, activeSource, onClose }: Props) 
       {sources.length === 0 ? (
         <p className="sources-empty">
           {message?.refused
-            ? "No passage in the book was relevant enough to answer this question."
-            : "Passages from the book used to answer your question will appear here."}
+            ? "No passage in the documents was relevant enough to answer this question."
+            : "Passages from the documents used to answer your question will appear here."}
         </p>
       ) : (
         <ol className="source-list" ref={listRef}>
@@ -62,8 +62,12 @@ export default function SourcesPanel({ message, activeSource, onClose }: Props) 
                 <div className="source-top">
                   <span className="source-n">{s.n}</span>
                   <div className="source-title">
-                    <strong>{s.section || "Introducing Microsoft Power BI"}</strong>
-                    <span>p. {s.pages}</span>
+                    <strong>{s.section || s.document || "Document"}</strong>
+                    <span>
+                      {[s.section ? s.document : "", s.location ?? (s.pages ? `p. ${s.pages}` : "")]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
                   </div>
                   <span
                     className="match"
@@ -85,9 +89,7 @@ export default function SourcesPanel({ message, activeSource, onClose }: Props) 
           })}
         </ol>
       )}
-      <p className="sources-note">
-        Excerpts from <em>Introducing Microsoft Power BI</em> (2016). Some features have changed since.
-      </p>
+      <p className="sources-note">Excerpts from the uploaded documents.</p>
     </aside>
   );
 }

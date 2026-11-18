@@ -1,0 +1,12 @@
+# Site block to add alongside the existing one in a Caddy that already owns :80/:443.
+# Caddy replaces any client-sent X-Forwarded-For, so the app's per-IP limit sees real IPs.
+ats.moosecodes.net {
+    encode zstd gzip
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        -Server
+    }
+    reverse_proxy {$ATS_UPSTREAM:172.30.77.1:8090} {
+        flush_interval -1    # stream answer tokens immediately (SSE)
+    }
+}
