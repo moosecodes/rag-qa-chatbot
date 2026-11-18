@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, fetchInfo, streamChat, toHistory } from "./api";
+import { ApiError, fetchInfo, fetchMe, logout, setUnauthorizedHandler, streamChat, toHistory } from "./api";
 import Composer from "./components/Composer";
 import DocumentsPanel from "./components/DocumentsPanel";
+import SignIn from "./components/SignIn";
 import Message from "./components/Message";
 import SourcesPanel from "./components/SourcesPanel";
-import type { AppInfo, ChatEvent, ChatMessage } from "./types";
+import type { AppInfo, ChatEvent, ChatMessage, UserInfo } from "./types";
 
 let idCounter = 0;
 const newId = () => `m${Date.now().toString(36)}${(idCounter++).toString(36)}`;
@@ -28,7 +29,42 @@ function formatWait(seconds: number): string {
   return `${Math.round(seconds / 3600)} hours`;
 }
 
+/** Reads (and removes) ?auth_error=... left by a failed Google sign-in. */
+function takeAuthError(): string {
+  const url = new URL(window.location.href);
+  const code = url.searchParams.get("auth_error") ?? "";
+  if (code) {
+    url.searchParams.delete("auth_error");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }
+  return code;
+}
+
 export default function App() {
+  const [user, setUser] = useState<UserInfo | null | undefined>(undefined); // undefined = checking
+  const [authError] = useState(takeAuthError);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => setUser(null)); // session expired mid-use
+    fetchMe()
+      .then(setUser)
+      .catch(() => setUser(null));
+  }, []);
+
+  if (user === undefined) return <div className="signin" aria-busy="true" />;
+  if (user === null) return <SignIn error={authError} />;
+  return (
+    <ChatApp
+      user={user}
+      onSignOut={async () => {
+        await logout().catch(() => {});
+        setUser(null);
+      }}
+    />
+  );
+}
+
+function ChatApp({ user, onSignOut }: { user: UserInfo; onSignOut: () => void }) {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -155,7 +191,7 @@ export default function App() {
     ? "Cited answers from your documents"
     : docNames.length === 1
       ? `Cited answers from ${docNames[0]}`
-      : `Cited answers from ${docNames.length} documents`;
+      : `Cited answers from your ${docNames.length} documents`;
 
   return (
     <div className={`app${sourcesOpen ? " sources-open" : ""}`}>
@@ -173,7 +209,7 @@ export default function App() {
         </div>
         <div className="topbar-actions">
           <button type="button" className="btn btn-ghost" onClick={() => setDocsOpen(true)}>
-            Documents
+            My documents
           </button>
           {messages.length > 0 && (
             <button type="button" className="btn btn-ghost" onClick={newChat}>
@@ -183,6 +219,13 @@ export default function App() {
           <a className="btn btn-ghost" href="https://github.com/moosecodes/rag-qa-chatbot" target="_blank" rel="noreferrer noopener">
             Code
           </a>
+          <span className="user-chip" title={user.name ? `Signed in as ${user.name} (${user.email})` : `Signed in as ${user.email}`}>
+            <span className="sr-only">Signed in as </span>
+            {user.email}
+          </span>
+          <button type="button" className="btn btn-ghost" onClick={onSignOut}>
+            Sign out
+          </button>
         </div>
       </header>
 
@@ -196,18 +239,18 @@ export default function App() {
                     <h2>No documents yet</h2>
                     <p>
                       Upload PDFs, Word documents or spreadsheets (or a ZIP of them) and ask questions about
-                      them. {info?.uploads_enabled ? "Uploading needs the admin token." : "Uploads are disabled on this server."}
+                      them. Your documents are private to your account.
                     </p>
                     <button type="button" className="btn btn-send" onClick={() => setDocsOpen(true)}>
-                      Manage documents
+                      Upload documents
                     </button>
                   </>
                 ) : (
                   <>
                     <h2>Ask anything about your documents</h2>
                     <p>
-                      Answers come only from the uploaded documents, with a citation for every claim. If the
-                      documents don't cover it, the assistant says so.
+                      Answers come only from your documents, with a citation for every claim. If they don't
+                      cover it, the assistant says so.
                     </p>
                     {suggestions.length > 0 && (
                       <ul className="suggestions">
@@ -239,6 +282,11 @@ export default function App() {
           </div>
 
           <div className="composer-wrap">
+            {info?.sync_error && (
+              <p className="msg-warn" role="status">
+                {info.sync_error}
+              </p>
+            )}
             <Composer
               value={input}
               onChange={setInput}
@@ -263,7 +311,7 @@ export default function App() {
         />
       </div>
 
-      <DocumentsPanel open={docsOpen} onClose={() => setDocsOpen(false)} onChanged={loadInfo} />
+      <DocumentsPanel open={docsOpen} onClose={() => setDocsOpen(false)} onChanged={loadInfo} email={user.email} />
     </div>
   );
 }
