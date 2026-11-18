@@ -74,7 +74,7 @@ class WebSettings:
     google_client_id: str = field(default_factory=lambda: os.environ.get("GOOGLE_CLIENT_ID", ""))
     google_client_secret: str = field(
         default_factory=lambda: os.environ.get("GOOGLE_CLIENT_SECRET", ""))
-    # Public origin, e.g. https://ats.moosecodes.net (the redirect URI is
+    # Public origin, e.g. https://rag-chatbot.moosecodes.net (the redirect URI is
     # PUBLIC_URL/api/auth/callback). Empty = taken from the request (local dev only).
     public_url: str = field(default_factory=lambda: os.environ.get("PUBLIC_URL", "").rstrip("/"))
     # Signs session cookies. Empty = random per process (everyone is signed out on restart).
