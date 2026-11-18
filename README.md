@@ -150,7 +150,7 @@ docker compose up -d --build                   # serves on 127.0.0.1:8080
 The container trusts `X-Forwarded-For` (`TRUST_PROXY_HEADERS=true`) for the per-IP sign-in
 rate limit, so it must only be reachable through a reverse proxy that overwrites that header.
 `docker-compose.yml` binds to `127.0.0.1` by default; set `BIND_ADDR` / `HOST_PORT` when the
-proxy runs in a Docker network. [`deploy/Caddyfile.ats.snippet`](deploy/Caddyfile.ats.snippet)
+proxy runs in a Docker network. [`deploy/Caddyfile.rag-chatbot.snippet`](deploy/Caddyfile.rag-chatbot.snippet)
 is a Caddy site block with HTTPS and unbuffered streaming.
 
 Run a single container: rate limits and the daily budget live in memory and reset on
