@@ -12,6 +12,7 @@ from __future__ import annotations
 import hmac
 import json
 import logging
+import mimetypes
 import os
 import secrets
 from contextlib import asynccontextmanager
@@ -22,13 +23,15 @@ from urllib.parse import quote, urlsplit
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.responses import (FileResponse, JSONResponse, RedirectResponse, Response,
+                               StreamingResponse)
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from rag_chatbot.chat import RAGChatbot
 from rag_chatbot.config import PROJECT_ROOT
-from rag_chatbot.library import ACCEPTED_EXTS
+from rag_chatbot.ingest import supported_files
+from rag_chatbot.library import ACCEPTED_EXTS, safe_name
 
 from . import auth
 from .auth import SESSION_COOKIE, STATE_COOKIE, AuthError, Signer, User
@@ -39,6 +42,10 @@ log = logging.getLogger("server")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
+
+# The PDF viewer's worker is an ES module (.mjs). Slim images may lack a system MIME table,
+# and with X-Content-Type-Options: nosniff browsers refuse a module served as anything else.
+mimetypes.add_type("text/javascript", ".mjs")
 
 
 def _env_int(name: str, default: int) -> int:
@@ -385,6 +392,30 @@ def create_app(
         finally:
             await form.close()
         return {"results": results, **library_state(ws)}
+
+    MEDIA_TYPES = {
+        ".pdf": "application/pdf",
+        ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ".xlsm": "application/vnd.ms-excel.sheet.macroEnabled.12",
+        ".doc": "application/msword",
+        ".xls": "application/vnd.ms-excel",
+    }
+
+    @app.get("/api/documents/{name}/file")
+    def document_file(name: str, request: Request):
+        """The original file, from the caller's own library only (demo guests: the demo
+        library). PDFs open inline for the citation viewer; other types download."""
+        _, ws = workspace(request)
+        wanted = safe_name(name)
+        path = next((p for p in supported_files(ws.library.docs_dir) if p.name == wanted), None)
+        if path is None:
+            return JSONResponse({"detail": "No such document."}, status_code=404)
+        ext = path.suffix.lower()
+        return FileResponse(path, media_type=MEDIA_TYPES.get(ext, "application/octet-stream"),
+                            filename=path.name,
+                            content_disposition_type="inline" if ext == ".pdf" else "attachment",
+                            headers={"Cache-Control": "private, no-store"})
 
     @app.delete("/api/documents/{name}")
     def delete_document(name: str, request: Request):

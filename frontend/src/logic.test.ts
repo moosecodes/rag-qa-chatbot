@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toHistory } from "./api";
+import { matchedItems, normalize, pageText, passageWindows, scorePage, searchOrder } from "./pdfMatch";
 import { citationNumber, citedSources, linkCitations } from "./citations";
 import { SSEParser } from "./sse";
 import type { ChatMessage } from "./types";
@@ -65,5 +66,31 @@ describe("toHistory", () => {
       { role: "user", content: "q" },
       { role: "assistant", content: "a" },
     ]);
+  });
+});
+
+describe("pdfMatch", () => {
+  const passage =
+    "The Personal Gateway connects the Power BI cloud service to data on a local PC, " +
+    "so reports refresh without uploading files by hand.";
+
+  it("normalizes punctuation, case and accents", () => {
+    expect(normalize("  Café — Power-BI's   gateway! ")).toBe("cafe power bi s gateway");
+  });
+
+  it("matches across line breaks and picks the right items", () => {
+    const items = ["Chapter 6", "The Personal Gateway connects the Power", "BI cloud service to data on a",
+      "local PC, so reports refresh without", "uploading files by hand.", "Unrelated footer text here"];
+    const page = pageText(items);
+    const windows = passageWindows(passage);
+    expect(scorePage(page, windows)).toBeGreaterThan(3);
+    expect(matchedItems(page, windows)).toEqual([1, 2, 3, 4]);
+    expect(scorePage(pageText(["Something else entirely"]), windows)).toBe(0);
+  });
+
+  it("searches pages nearest the printed label first", () => {
+    expect(searchOrder(6, 4)).toEqual([4, 3, 5, 2, 6, 1]);
+    expect(searchOrder(3, null)).toEqual([1, 2, 3]);
+    expect(searchOrder(3, 99)[0]).toBe(3);
   });
 });

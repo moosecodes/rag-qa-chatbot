@@ -1,6 +1,21 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { citedSources } from "../citations";
-import type { ChatMessage } from "../types";
+import type { ChatMessage, Source } from "../types";
+
+// pdf.js is large: load the viewer only when a PDF citation is opened.
+const PdfViewer = lazy(() => import("./PdfViewer"));
+
+export const fileUrl = (doc: string) => `/api/documents/${encodeURIComponent(doc)}/file`;
+
+/** Viewer inputs from a source: recorded physical pages, or the printed label as a hint. */
+export function viewerTarget(s: Source): { pages: number[]; labelHint: number | null } {
+  const pages = (s.pdf_pages ?? "")
+    .split(",")
+    .map(Number)
+    .filter((n) => Number.isInteger(n) && n > 0);
+  const first = Number((s.pages ?? "").split(/[–-]/)[0]);
+  return { pages, labelHint: Number.isInteger(first) && first > 0 ? first : null };
+}
 
 interface Props {
   message: ChatMessage | undefined;
@@ -13,6 +28,7 @@ export default function SourcesPanel({ message, activeSource, onClose }: Props) 
   const cited = message ? citedSources(message.content) : [];
   const listRef = useRef<HTMLOListElement>(null);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [viewing, setViewing] = useState<Source | null>(null);
 
   useEffect(() => setExpanded(new Set()), [message?.id]);
 
@@ -82,6 +98,16 @@ export default function SourcesPanel({ message, activeSource, onClose }: Props) 
                   <button type="button" className="link-btn" onClick={() => toggle(s.n)} aria-expanded={isOpen}>
                     {isOpen ? "Show less" : "Show passage"}
                   </button>
+                  {s.document &&
+                    (s.document.toLowerCase().endsWith(".pdf") ? (
+                      <button type="button" className="link-btn" onClick={() => setViewing(s)}>
+                        View in PDF
+                      </button>
+                    ) : (
+                      <a className="link-btn" href={fileUrl(s.document)} download>
+                        Download original
+                      </a>
+                    ))}
                   {!isCited && <span className="tag">not cited</span>}
                 </div>
               </li>
@@ -90,6 +116,17 @@ export default function SourcesPanel({ message, activeSource, onClose }: Props) 
         </ol>
       )}
       <p className="sources-note">Excerpts from the uploaded documents.</p>
+      {viewing?.document && (
+        <Suspense fallback={null}>
+          <PdfViewer
+            url={fileUrl(viewing.document)}
+            title={viewing.citation}
+            passage={viewing.text}
+            {...viewerTarget(viewing)}
+            onClose={() => setViewing(null)}
+          />
+        </Suspense>
+      )}
     </aside>
   );
 }

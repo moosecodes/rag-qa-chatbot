@@ -415,6 +415,9 @@ class Chunk:
     index: int = 0
     tokens: int = 0
     unit: str = "page"
+    # 1-based physical PDF page numbers (printed labels like "ix" or "55" often differ);
+    # used to open the original PDF at the cited passage. Empty for Word/Excel.
+    pdf_pages: list[int] = field(default_factory=list)
 
     @property
     def id(self) -> str:
@@ -437,6 +440,7 @@ class Chunk:
             "chunk_index": self.index,
             "tokens": self.tokens,
             "unit": self.unit,
+            "pdf_pages": ",".join(str(n) for n in self.pdf_pages),
         }
 
 
@@ -482,11 +486,14 @@ def chunk_pages(
         if n < min_tokens and (kind == "page" or not text):
             return
         labels: list[str] = []
-        for _, lbl, _ in buf:
+        pdf_pages: list[int] = []
+        for _, lbl, _, idx in buf:
             if lbl and lbl not in labels:
                 labels.append(lbl)
+            if kind == "page" and idx + 1 not in pdf_pages:
+                pdf_pages.append(idx + 1)
         chunks.append(Chunk(text, source, section, chapter, labels, len(chunks), n,
-                            kind if labels else ""))
+                            kind if labels else "", pdf_pages))
 
     # group consecutive pages by (source, section)
     groups: list[list[Page]] = []
@@ -498,7 +505,7 @@ def chunk_pages(
 
     for group in groups:
         src, sec, ch, kind = group[0].source, group[0].section, group[0].chapter, group[0].unit
-        buf: list[tuple[str, str, int]] = []
+        buf: list[tuple[str, str, int, int]] = []  # (text, label, tokens, pdf_index)
         size = 0
         new_since_emit = False
         for page in group:
@@ -518,7 +525,7 @@ def chunk_pages(
                         t -= tail.pop(0)[2] + 1
                     buf, size = tail, t
                     new_since_emit = False
-                buf.append(unit)
+                buf.append((*unit, page.pdf_index))
                 size += unit[2] + 1
                 new_since_emit = True
         if buf and new_since_emit:

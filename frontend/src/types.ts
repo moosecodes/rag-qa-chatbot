@@ -9,6 +9,7 @@ export interface Source {
   text: string;
   document?: string; // file the passage came from
   location?: string; // "p. 12", "rows 4–9" or "" (Word files have no page numbers)
+  pdf_pages?: string; // 1-based physical PDF pages, "54,55" ("" if unknown / not a PDF)
 }
 
 export interface Metrics {

@@ -14,7 +14,8 @@ sources by document and page, section or spreadsheet row. When the documents don
 question, the bot refuses instead of guessing.
 
 **Web app:** a React chat UI with streamed answers, clickable `[n]` citations, a sources
-panel and a **My documents** panel (upload, list, remove). Users sign in with Google, and each
+panel where **View in PDF** opens the original page with the cited passage highlighted, and a
+**My documents** panel (upload, list, remove). Users sign in with Google, and each
 account's documents are private to it. FastAPI serves it with per-user rate limits and storage
 caps and a global daily spend cap.
 
@@ -90,6 +91,7 @@ The button only appears once the demo library has documents. To fill it, copy fi
 `DOCS_DIR/demo/suggestions.txt`. With Docker:
 
 ```bash
+sudo docker compose exec app mkdir -p /app/documents/demo
 sudo docker compose cp sample.pdf app:/app/documents/demo/
 sudo docker compose cp suggestions.txt app:/app/documents/demo/
 sudo docker compose restart app

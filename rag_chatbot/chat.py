@@ -40,6 +40,7 @@ class Source:
     text: str
     document: str = ""  # file name the passage came from
     location: str = ""  # "p. 12", "rows 4–9" or "" (no page numbers, e.g. Word)
+    pdf_pages: str = ""  # 1-based physical PDF pages, "54,55" ("" if unknown / not a PDF)
 
 
 @dataclass
@@ -135,7 +136,7 @@ class RAGChatbot:
         sources = [
             Source(i, ch.citation, ch.metadata.get("section", ""),
                    ch.metadata.get("page_range", ""), ch.similarity, ch.text,
-                   ch.document, ch.location)
+                   ch.document, ch.location, ch.metadata.get("pdf_pages", ""))
             for i, ch in enumerate(chunks, 1)
         ]
         yield {"type": "meta", "standalone_question": standalone,
