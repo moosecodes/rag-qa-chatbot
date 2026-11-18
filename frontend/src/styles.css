@@ -233,6 +233,19 @@ button:disabled { cursor: not-allowed; }
 .privacy-note { margin: -6px 0 0; font-size: 12.5px; color: var(--faint); }
 .user-chip { align-self: center; max-width: 220px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* ------------------------------------------------------------------ PDF viewer */
+.modal.viewer { width: min(980px, 100%); max-height: 94dvh; gap: 10px; padding: 14px 16px 16px; }
+.modal.viewer .modal-head h2 { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.viewer-bar { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+.viewer-open { margin-left: auto; }
+.viewer-status { margin: 0; font-size: 13px; color: var(--muted); }
+.viewer-stage { overflow: auto; background: var(--surface-2); border-radius: 10px; padding: 12px; min-height: 200px; }
+.viewer-page { position: relative; margin: 0 auto; width: fit-content; box-shadow: 0 2px 12px rgb(0 0 0 / .15); background: #fff; }
+.viewer-page canvas { display: block; }
+.viewer-hl { position: absolute; background: rgb(255 200 0 / .38); mix-blend-mode: multiply; border-radius: 2px; pointer-events: none; }
+.source-actions { gap: 12px; justify-content: flex-start; }
+.source-actions .tag { margin-left: auto; }
+
 /* ------------------------------------------------------------------ sign-in */
 .signin { min-height: 100dvh; display: grid; place-items: center; padding: 16px; background: var(--bg); }
 .signin-card {

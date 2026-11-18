@@ -549,3 +549,75 @@ def test_demo_off_or_empty_is_unavailable(make_client, tmp_path):
             User.guest().to_session(), 3600))
         assert client.get("/api/me").status_code == 401
         assert client.get("/api/documents").status_code == 401
+
+
+# ------------------------------------------------------------------ citation viewer
+
+def test_original_file_is_served_only_from_own_library(make_client, tmp_path):
+    from .conftest import write_xlsx
+    client, _, _ = make_client()
+    with client:
+        login(client, ALICE)
+        data = _docx(tmp_path)
+        xlsx = write_xlsx(tmp_path / "t.xlsx", {"S": [["Plan", "Price"], ["Pro", 10]]}).read_bytes()
+        client.post("/api/documents", files=[("files", ("a b.docx", data)),
+                                             ("files", ("t.xlsx", xlsx))])
+        r = client.get("/api/documents/a%20b.docx/file")
+        assert r.status_code == 200 and r.content == data
+        assert r.headers["content-disposition"].startswith("attachment")
+        assert "wordprocessingml" in r.headers["content-type"]
+        assert client.get("/api/documents/t.xlsx/file").status_code == 200
+        assert client.get("/api/documents/..%2F..%2Fetc%2Fpasswd/file").status_code == 404
+        assert client.get("/api/documents/missing.pdf/file").status_code == 404
+
+        login(client, BOB)
+        assert client.get("/api/documents/a%20b.docx/file").status_code == 404
+        client.cookies.clear()
+        assert client.get("/api/documents/a%20b.docx/file").status_code == 401
+
+
+def test_sources_carry_document_and_pdf_pages(make_client, tmp_path):
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+    # a 2-page PDF with real text on page 2
+    w = PdfWriter()
+    for text in ("", "The Personal Gateway connects local data to the cloud. " * 3):
+        page = w.add_blank_page(612, 792)
+        font = DictionaryObject({NameObject("/Type"): NameObject("/Font"),
+                                 NameObject("/Subtype"): NameObject("/Type1"),
+                                 NameObject("/BaseFont"): NameObject("/Helvetica")})
+        page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): DictionaryObject(
+            {NameObject("/F1"): w._add_object(font)})})
+        stream = DecodedStreamObject()
+        stream.set_data(f"BT /F1 10 Tf 20 700 Td ({text}) Tj ET".encode())
+        page[NameObject("/Contents")] = w._add_object(stream)
+    pdf = tmp_path / "g.pdf"
+    with open(pdf, "wb") as fh:
+        w.write(fh)
+
+    client, _, _ = make_client(FakeLLM(["It connects local data [1]."]))
+    with client:
+        login(client, ALICE)
+        r = client.post("/api/documents", files=[("files", ("g.pdf", pdf.read_bytes()))])
+        assert r.json()["results"][0]["status"] == "added", r.json()
+        src = parse_sse(client.post("/api/chat", json={"message": "Personal Gateway local data"}
+                                    ).text)[0]["sources"][0]
+        assert src["document"] == "g.pdf" and src["pdf_pages"] == "2"
+        f = client.get("/api/documents/g.pdf/file")
+        assert f.headers["content-type"] == "application/pdf"
+        assert f.headers["content-disposition"].startswith("inline")
+
+
+def test_module_scripts_are_served_as_javascript(tmp_path, monkeypatch):
+    import server.app as app_module
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<!doctype html><title>x</title>")
+    (dist / "assets" / "pdf.worker.min-x.mjs").write_text("export {}")
+    monkeypatch.setattr(app_module, "FRONTEND_DIST", dist)
+    reg = lambda: UserRegistry(  # noqa: E731
+        __import__("rag_chatbot.config", fromlist=["Settings"]).Settings(
+            api_key="x", docs_dir=tmp_path / "d", persist_dir=tmp_path / "db"), FakeLLM())
+    with TestClient(create_app(reg, WebSettings(session_secret=SECRET))) as client:
+        r = client.get("/assets/pdf.worker.min-x.mjs")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/javascript")
