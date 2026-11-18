@@ -1,6 +1,11 @@
+import { useEffect, useState } from "react";
+import { ApiError, fetchDemoAvailable, startDemo } from "../api";
+
 interface Props {
   /** The ?auth_error=... code the server redirected back with, if any. */
   error: string;
+  /** Called once a demo guest session has started. */
+  onDemoStarted: () => void;
 }
 
 export function authErrorMessage(code: string): string {
@@ -11,8 +16,27 @@ export function authErrorMessage(code: string): string {
   return "Sign-in failed. Please try again.";
 }
 
-export default function SignIn({ error }: Props) {
-  const message = authErrorMessage(error);
+export default function SignIn({ error, onDemoStarted }: Props) {
+  const [demoAvailable, setDemoAvailable] = useState(false);
+  const [demoBusy, setDemoBusy] = useState(false);
+  const [demoError, setDemoError] = useState("");
+  const message = demoError || authErrorMessage(error);
+
+  useEffect(() => {
+    fetchDemoAvailable().then(setDemoAvailable);
+  }, []);
+
+  const tryDemo = async () => {
+    setDemoBusy(true);
+    setDemoError("");
+    try {
+      await startDemo();
+      onDemoStarted();
+    } catch (err) {
+      setDemoError(err instanceof ApiError ? err.message : "Couldn't start the demo. Please try again.");
+      setDemoBusy(false);
+    }
+  };
   return (
     <div className="signin">
       <section className="signin-card">
@@ -42,7 +66,21 @@ export default function SignIn({ error }: Props) {
           </svg>
           Sign in with Google
         </a>
-        <p className="signin-note">Access is limited to invited accounts.</p>
+        {demoAvailable && (
+          <>
+            <div className="signin-or" aria-hidden="true">
+              <span>or</span>
+            </div>
+            <button type="button" className="btn btn-ghost btn-demo" onClick={tryDemo} disabled={demoBusy}>
+              {demoBusy ? "Starting the demo…" : "Try the demo, no sign-in needed"}
+            </button>
+          </>
+        )}
+        <p className="signin-note">
+          {demoAvailable
+            ? "Uploading your own documents is limited to invited accounts. The demo uses a shared sample library."
+            : "Access is limited to invited accounts."}
+        </p>
       </section>
     </div>
   );

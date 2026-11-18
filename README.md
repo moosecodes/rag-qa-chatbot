@@ -79,6 +79,22 @@ Users can't list, search or delete each other's documents. Each user is capped a
 the test users stops new sign-ins; an existing session lasts until it expires (or until you
 change `SESSION_SECRET`, which signs everyone out).
 
+### "Try the demo" (no sign-in)
+
+With `DEMO_ENABLED=true`, the sign-in page also offers **Try the demo**. Guests get a short
+session (`DEMO_SESSION_HOURS`) on a shared, **read-only** library, so they can't upload or
+remove anything, and they never see users' documents. Guest questions are limited per IP
+(`DEMO_RATE_PER_MINUTE` / `DEMO_RATE_PER_DAY`), and the global daily budget still applies.
+The button only appears once the demo library has documents. To fill it, copy files into
+`DOCS_DIR/demo/` and restart. You can also add starter questions, one per line, in
+`DOCS_DIR/demo/suggestions.txt`. With Docker:
+
+```bash
+sudo docker compose cp sample.pdf app:/app/documents/demo/
+sudo docker compose cp suggestions.txt app:/app/documents/demo/
+sudo docker compose restart app
+```
+
 **Google OAuth client setup:** in Google Cloud Console, go to APIs & Services, then Credentials,
 then Create credentials, then OAuth client ID, and pick Web application. Add the authorized
 redirect URI `https://<your host>/api/auth/callback` (and `http://localhost:5173/api/auth/callback`

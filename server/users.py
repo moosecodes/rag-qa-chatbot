@@ -3,6 +3,7 @@ Chroma collection, so nobody can see or search anyone else's documents.
 
     DOCS_DIR/users/<user id>/          the user's files
     CHROMA_DIR  collection user-<id>   the user's chunks (+ user-<id>.manifest.json)
+    DOCS_DIR/demo/, collection demo    the shared, read-only demo library (guests)
 
 The user id is a hash of the Google account id, so no email addresses appear on disk.
 Documents from before sign-in existed (files directly in DOCS_DIR, collection
@@ -69,33 +70,56 @@ class UserRegistry:
             collection_name=f"user-{user.id}",
         )
 
+    def demo_settings(self) -> Settings:
+        return self.settings.with_overrides(docs_dir=self.settings.docs_dir / "demo",
+                                            collection_name="demo")
+
+    def demo(self) -> Workspace:
+        """The shared demo library. Filled by the operator (files copied into
+        DOCS_DIR/demo/); synced once per process, so restart after changing it."""
+        return self._workspace("demo", self.demo_settings(), legacy=False)
+
+    def demo_suggestions(self) -> list[str]:
+        """Optional starter questions: DOCS_DIR/demo/suggestions.txt, one per line."""
+        f = self.demo_settings().docs_dir / "suggestions.txt"
+        try:
+            lines = f.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return []
+        return [q.strip()[:200] for q in lines if q.strip() and not q.startswith("#")][:6]
+
     def get(self, user: User) -> Workspace:
         """The user's workspace, synced with their folder on first use in this process.
         A failed sync (e.g. the embedding API rejecting the key) never raises: it is recorded
         in ws.sync_error and retried at most every retry_seconds."""
+        if user.demo:
+            return self.demo()
+        legacy = bool(self.legacy_owner) and user.email.lower() == self.legacy_owner
+        return self._workspace(user.id, self.settings_for(user), legacy)
+
+    def _workspace(self, key: str, s: Settings, legacy: bool) -> Workspace:
         with self._lock:
-            ws = self._spaces.get(user.id)
+            ws = self._spaces.get(key)
             if ws is None:
-                s = self.settings_for(user)
                 store = VectorStore(s, self.llm, client=self.client)
                 ws = Workspace(RAGChatbot(s, self.llm, store),
                                DocumentLibrary(store, max_docs=self.max_docs,
                                                max_bytes=self.max_bytes))
-                self._spaces[user.id] = ws
+                self._spaces[key] = ws
                 while len(self._spaces) > self.max_cached:
                     self._spaces.popitem(last=False)
             else:
-                self._spaces.move_to_end(user.id)
+                self._spaces.move_to_end(key)
         if not ws.ready and self._due(ws):
-            with ws.lock:  # per user, so one user's first sync doesn't block others
+            with ws.lock:  # per workspace, so one user's first sync doesn't block others
                 if not ws.ready and self._due(ws):
                     ws.last_attempt = time.monotonic()
                     try:
-                        if self.legacy_owner and user.email.lower() == self.legacy_owner:
+                        if legacy:
                             self._adopt_legacy(ws.bot.store)
                         ws.bot.store.build(progress=None)
                     except Exception as e:  # keep serving; report instead of a 500
-                        log.warning("sync failed for user %s: %s: %s", user.id,
+                        log.warning("sync failed for workspace %s: %s: %s", key,
                                     type(e).__name__, e)
                         ws.sync_error = SYNC_FAILED
                     else:

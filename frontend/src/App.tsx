@@ -52,7 +52,17 @@ export default function App() {
   }, []);
 
   if (user === undefined) return <div className="signin" aria-busy="true" />;
-  if (user === null) return <SignIn error={authError} />;
+  if (user === null)
+    return (
+      <SignIn
+        error={authError}
+        onDemoStarted={() =>
+          fetchMe()
+            .then(setUser)
+            .catch(() => setUser(null))
+        }
+      />
+    );
   return (
     <ChatApp
       user={user}
@@ -209,7 +219,7 @@ function ChatApp({ user, onSignOut }: { user: UserInfo; onSignOut: () => void })
         </div>
         <div className="topbar-actions">
           <button type="button" className="btn btn-ghost" onClick={() => setDocsOpen(true)}>
-            My documents
+            {user.demo ? "Demo documents" : "My documents"}
           </button>
           {messages.length > 0 && (
             <button type="button" className="btn btn-ghost" onClick={newChat}>
@@ -219,13 +229,29 @@ function ChatApp({ user, onSignOut }: { user: UserInfo; onSignOut: () => void })
           <a className="btn btn-ghost" href="https://github.com/moosecodes/rag-qa-chatbot" target="_blank" rel="noreferrer noopener">
             Code
           </a>
-          <span className="user-chip" title={user.name ? `Signed in as ${user.name} (${user.email})` : `Signed in as ${user.email}`}>
-            <span className="sr-only">Signed in as </span>
-            {user.email}
-          </span>
-          <button type="button" className="btn btn-ghost" onClick={onSignOut}>
-            Sign out
-          </button>
+          {user.demo ? (
+            <>
+              <span className="user-chip is-demo" title="You're exploring the shared, read-only demo library">
+                Demo guest
+              </span>
+              <a className="btn btn-send" href="/api/auth/login">
+                Sign in with Google
+              </a>
+              <button type="button" className="btn btn-ghost" onClick={onSignOut}>
+                Exit demo
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="user-chip" title={user.name ? `Signed in as ${user.name} (${user.email})` : `Signed in as ${user.email}`}>
+                <span className="sr-only">Signed in as </span>
+                {user.email}
+              </span>
+              <button type="button" className="btn btn-ghost" onClick={onSignOut}>
+                Sign out
+              </button>
+            </>
+          )}
         </div>
       </header>
 
@@ -247,10 +273,11 @@ function ChatApp({ user, onSignOut }: { user: UserInfo; onSignOut: () => void })
                   </>
                 ) : (
                   <>
-                    <h2>Ask anything about your documents</h2>
+                    <h2>{user.demo ? "Try it on the demo library" : "Ask anything about your documents"}</h2>
                     <p>
-                      Answers come only from your documents, with a citation for every claim. If they don't
-                      cover it, the assistant says so.
+                      {user.demo
+                        ? `Ask about the ${docNames.length} sample document${docNames.length === 1 ? "" : "s"}. Every claim is cited, and if the documents don't cover it, the assistant says so. Sign in with Google to use your own files.`
+                        : "Answers come only from your documents, with a citation for every claim. If they don't cover it, the assistant says so."}
                     </p>
                     {suggestions.length > 0 && (
                       <ul className="suggestions">
@@ -312,6 +339,7 @@ function ChatApp({ user, onSignOut }: { user: UserInfo; onSignOut: () => void })
       </div>
 
       <DocumentsPanel open={docsOpen} onClose={() => setDocsOpen(false)} onChanged={loadInfo} email={user.email} />
+
     </div>
   );
 }

@@ -82,6 +82,12 @@ class WebSettings:
     session_days: int = field(default_factory=lambda: _env_int("SESSION_DAYS", 7))
     # Sign-in attempts per client IP per minute.
     login_per_minute: int = field(default_factory=lambda: _env_int("LOGIN_PER_MINUTE", 20))
+    # --- "Try the demo": guests get a shared, read-only library (DOCS_DIR/demo/) ---
+    demo_enabled: bool = field(default_factory=lambda: os.environ.get(
+        "DEMO_ENABLED", "").lower() in ("1", "true", "yes"))
+    demo_rate_per_minute: int = field(default_factory=lambda: _env_int("DEMO_RATE_PER_MINUTE", 3))
+    demo_rate_per_day: int = field(default_factory=lambda: _env_int("DEMO_RATE_PER_DAY", 20))
+    demo_session_hours: int = field(default_factory=lambda: _env_int("DEMO_SESSION_HOURS", 4))
     # Owner of documents uploaded before sign-in existed; moved to them on first sign-in.
     legacy_owner_email: str = field(
         default_factory=lambda: os.environ.get("LEGACY_OWNER_EMAIL", ""))
@@ -133,6 +139,8 @@ def create_app(
     web = web or WebSettings()
     registry_factory = registry_factory or (lambda: default_registry(web))
     limiter = RateLimiter(web.rate_per_minute, web.rate_per_day)
+    # Guests are anonymous and can start new sessions freely, so they are limited per IP.
+    demo_limiter = RateLimiter(web.demo_rate_per_minute, web.demo_rate_per_day)
     login_limiter = RateLimiter(web.login_per_minute, 0)
     budget = DailyBudget(web.daily_budget_usd, web.price_in_per_1m, web.price_out_per_1m)
 
@@ -203,7 +211,23 @@ def create_app(
 
     def workspace(request: Request) -> tuple[User, Workspace]:
         user = require_user(request)
+        if user.demo and not web.demo_enabled:  # demo switched off: guest sessions end
+            raise HTTPException(401, "Please sign in.")
         return user, request.app.state.users.get(user)
+
+    def owner_workspace(request: Request) -> tuple[User, Workspace]:
+        """Like workspace(), but for changes: demo guests are read-only."""
+        user, ws = workspace(request)
+        if user.demo:
+            raise HTTPException(403, "The demo is read-only. Sign in with Google to upload "
+                                     "your own documents.")
+        return user, ws
+
+    def demo_available(request: Request) -> bool:
+        if not web.demo_enabled:
+            return False
+        ws = request.app.state.users.demo()
+        return ws.bot.store.count() > 0
 
     @app.get("/api/health")
     def health():
@@ -260,6 +284,27 @@ def create_app(
                         secure=cookie_secure(request), path="/")
         return resp
 
+    @app.get("/api/demo")
+    def demo_status(request: Request):
+        """Public: whether the sign-in page should offer "Try the demo"."""
+        return {"available": demo_available(request)}
+
+    @app.post("/api/auth/demo")
+    def start_demo(request: Request):
+        if not demo_available(request):
+            return JSONResponse({"detail": "The demo isn't available right now."},
+                                status_code=404)
+        decision = login_limiter.check(client_key(request, web.trust_proxy_headers))
+        if not decision.allowed:
+            return JSONResponse({"detail": "Too many attempts. Try again shortly."},
+                                status_code=429, headers={"Retry-After": str(decision.retry_after)})
+        resp = JSONResponse({"ok": True})
+        max_age = web.demo_session_hours * 3600
+        resp.set_cookie(SESSION_COOKIE, sessions.dumps(User.guest().to_session(), max_age),
+                        max_age=max_age, httponly=True, samesite="lax",
+                        secure=cookie_secure(request), path="/")
+        return resp
+
     @app.post("/api/auth/logout")
     def logout(request: Request):
         resp = JSONResponse({"ok": True})
@@ -269,27 +314,30 @@ def create_app(
     @app.get("/api/me")
     def me(request: Request):
         user = require_user(request)
-        return {"email": user.email, "name": user.name}
+        if user.demo and not web.demo_enabled:
+            raise HTTPException(401, "Please sign in.")
+        return {"email": user.email, "name": user.name, "demo": user.demo}
 
     @app.get("/api/info")
     def info(request: Request):
         user, ws = workspace(request)
         return {
             "title": "Document Assistant",
-            "user": {"email": user.email, "name": user.name},
+            "user": {"email": user.email, "name": user.name, "demo": user.demo},
             "documents": [d["name"] for d in ws.library.list() if not d["error"]],
             "chat_model": ws.bot.settings.chat_model,
             "embedding_model": ws.bot.settings.embedding_model,
             "chunks": ws.bot.store.count(),
             "max_question_chars": web.max_question_chars,
-            "suggestions": [],
+            "suggestions": request.app.state.users.demo_suggestions() if user.demo else [],
             "sync_error": ws.sync_error,
         }
 
     # ------------------------------------------------------------ document library
 
-    def library_state(ws: Workspace) -> dict:
+    def library_state(ws: Workspace, read_only: bool = False) -> dict:
         return {
+            "read_only": read_only,
             "documents": ws.library.list(),
             "chunks": ws.bot.store.count(),
             "accepted": sorted(ACCEPTED_EXTS),
@@ -302,13 +350,14 @@ def create_app(
 
     @app.get("/api/documents")
     def list_documents(request: Request):
-        return library_state(workspace(request)[1])
+        user, ws = workspace(request)
+        return library_state(ws, read_only=user.demo)
 
     @app.post("/api/documents")
     async def upload_documents(request: Request):
         # Sign-in and size are checked before the body is read, so anonymous clients can't
         # make the server spool large uploads to disk.
-        user, ws = workspace(request)
+        user, ws = owner_workspace(request)
         limit = web.max_upload_mb * 1024 * 1024
         try:
             length = int(request.headers.get("content-length", ""))
@@ -339,7 +388,7 @@ def create_app(
 
     @app.delete("/api/documents/{name}")
     def delete_document(name: str, request: Request):
-        user, ws = workspace(request)
+        user, ws = owner_workspace(request)
         if not ws.library.remove(name):
             return JSONResponse({"detail": "No such document."}, status_code=404)
         log.info("deleted by %s: %s", user.email, name)
@@ -360,7 +409,10 @@ def create_app(
         if not decision.allowed:
             return JSONResponse({"detail": decision.reason}, status_code=503,
                                 headers={"Retry-After": str(decision.retry_after)})
-        decision = limiter.check(f"user:{user.id}")  # per account, not per IP
+        if user.demo:
+            decision = demo_limiter.check(f"demo:{client_key(request, web.trust_proxy_headers)}")
+        else:
+            decision = limiter.check(f"user:{user.id}")  # per account, not per IP
         if not decision.allowed:
             return JSONResponse({"detail": decision.reason}, status_code=429,
                                 headers={"Retry-After": str(decision.retry_after)})

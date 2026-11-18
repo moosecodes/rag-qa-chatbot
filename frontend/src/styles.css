@@ -244,6 +244,10 @@ button:disabled { cursor: not-allowed; }
 .signin-card .msg-error { margin: 0; color: var(--danger); }
 .btn-google { justify-content: center; padding: 10px 14px; background: var(--surface); border-color: var(--border); box-shadow: var(--shadow); }
 .btn-google:hover { background: var(--surface-2); }
+.signin-or { display: flex; align-items: center; gap: 10px; color: var(--faint); font-size: 12.5px; }
+.signin-or::before, .signin-or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.btn-demo { justify-content: center; padding: 10px 14px; }
+.user-chip.is-demo { color: var(--accent-strong); border-color: var(--accent); background: var(--accent-soft); }
 .signin-note { font-size: 12.5px; color: var(--faint) !important; text-align: center; }
 
 .doc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
