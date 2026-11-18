@@ -7,6 +7,7 @@ Measures:
   judge       LLM-as-judge faithfulness / correctness / citation scores (1-5)
   followup    multi-turn: does query condensation retrieve the right pages?
   sweep       (optional) retrieval quality across chunk sizes - actually measured this time
+  compare     (optional) dense vs hybrid (BM25 + dense) vs hybrid + LLM rerank
 """
 
 from __future__ import annotations
@@ -64,7 +65,9 @@ CALIBRATION_MARGIN = 0.05
 def threshold_calibration(store: VectorStore, golden: dict) -> dict:
     """The threshold's job is to never block a real question while cheaply rejecting clearly
     unrelated ones; near-domain questions (e.g. Tableau) are left to the LLM's refusal rule."""
-    top1 = lambda q: store.search_raw(q["question"], 1)[0].similarity  # noqa: E731
+    # The refusal threshold is about cosine similarity, so calibrate on dense search
+    # whatever RETRIEVAL is set to.
+    top1 = lambda q: store.search_raw(q["question"], 1, mode="dense")[0].similarity  # noqa: E731
     ind = {q["id"]: top1(q) for q in golden["in_domain"]}
     ood = {q["id"]: top1(q) for q in golden["out_of_domain"]}
     lo_in, hi_ood = min(ind.values()), max(ood.values())
@@ -189,7 +192,38 @@ def chunk_sweep(settings: Settings, llm: LLMBackend, golden: dict, configs, prog
     return out
 
 
-def run(bot: RAGChatbot, *, use_judge: bool = True, sweep: bool = False, progress=print) -> dict:
+RETRIEVAL_MODES = ("dense", "hybrid", "hybrid_rerank")
+
+
+def retrieval_comparison(store: VectorStore, items: list[dict], k: int,
+                         modes=RETRIEVAL_MODES, progress=print) -> list[dict]:
+    """Same questions, same index, each retrieval mode: quality, latency, rerank cost."""
+    rows = []
+    for mode in modes:
+        st = VectorStore(store.settings.with_overrides(retrieval=mode), store.llm,
+                         client=store.client)
+        usage: dict = {}
+        ranks, started = [], time.perf_counter()
+        for it in items:
+            ranks.append(first_hit_rank(st.search_raw(it["question"], k, usage=usage),
+                                        it["expected_pages"]))
+        n = len(items)
+        row = {"mode": mode,
+               "hit_rate": round(sum(r is not None for r in ranks) / n, 3),
+               "hit_at_1": round(sum(r == 1 for r in ranks) / n, 3),
+               "mrr": round(sum(1 / r for r in ranks if r) / n, 3),
+               "avg_latency_s": round((time.perf_counter() - started) / n, 3),
+               "rerank_tokens_per_q": round((usage.get("prompt_tokens", 0)
+                                             + usage.get("completion_tokens", 0)) / n)}
+        rows.append(row)
+        progress(f"  {mode:<14} hit@{k}={row['hit_rate']:.2f} hit@1={row['hit_at_1']:.2f} "
+                 f"MRR={row['mrr']:.3f} latency={row['avg_latency_s']:.2f}s "
+                 f"rerank_tokens/q={row['rerank_tokens_per_q']}")
+    return rows
+
+
+def run(bot: RAGChatbot, *, use_judge: bool = True, sweep: bool = False,
+        compare_retrieval: bool = False, progress=print) -> dict:
     golden = load_golden()
     store, s = bot.store, bot.settings
     started = time.time()
@@ -221,12 +255,17 @@ def run(bot: RAGChatbot, *, use_judge: bool = True, sweep: bool = False, progres
     report = {
         "timestamp": datetime.now().isoformat(timespec="seconds"),
         "settings": {"chat_model": s.chat_model, "judge_model": s.judge_model,
+                     "retrieval": s.retrieval,
                      "embedding_model": s.embedding_model,
                      "chunk_tokens": s.chunk_tokens, "chunk_overlap": s.chunk_overlap,
                      "top_k": s.top_k, "min_similarity": s.min_similarity},
         "index": store.read_manifest(),
         "retrieval": retr, "threshold": cal, "end_to_end": e2e,
     }
+    if compare_retrieval:
+        progress("\n== Retrieval modes (same index, same questions) ==")
+        report["retrieval_comparison"] = retrieval_comparison(
+            store, golden["in_domain"], s.top_k, progress=progress)
     if sweep:
         progress("\n== Chunk-size sweep (retrieval only) ==")
         report["chunk_sweep"] = chunk_sweep(

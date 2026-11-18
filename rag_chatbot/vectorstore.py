@@ -30,6 +30,7 @@ from chromadb.config import Settings as ChromaSettings
 logging.getLogger("chromadb.telemetry").setLevel(logging.CRITICAL)
 
 from .config import Settings
+from .hybrid import BM25, llm_rerank, rrf
 from .ingest import Chunk, DocumentError, chunk_pages, load_file, supported_files
 
 log = logging.getLogger(__name__)
@@ -107,6 +108,8 @@ class VectorStore:
         self._manifest_path = settings.persist_dir / f"{settings.collection_name}.manifest.json"
         # Serializes index writes (uploads, deletes, builds); searches don't take it.
         self.write_lock = threading.RLock()
+        self._bm25: tuple[int, BM25] | None = None  # (hash of chunk ids, index)
+        self._bm25_lock = threading.Lock()
 
     # ------------------------------------------------------------------ indexing
     @property
@@ -306,26 +309,79 @@ class VectorStore:
 
     # ----------------------------------------------------------------- retrieval
     def search(
-        self, query: str, k: int | None = None, min_similarity: float | None = None
+        self, query: str, k: int | None = None, min_similarity: float | None = None,
+        usage: dict | None = None,
     ) -> list[RetrievedChunk]:
-        """Top-k chunks with cosine similarity >= min_similarity (may be empty)."""
+        """Top-k chunks with cosine similarity >= min_similarity (may be empty). Token usage
+        of a rerank call, if any, is added to `usage` (prompt_tokens / completion_tokens)."""
         k = k or self.settings.top_k
         threshold = self.settings.min_similarity if min_similarity is None else min_similarity
-        res = self.search_raw(query, k)
+        res = self.search_raw(query, k, usage=usage)
         return [r for r in res if r.similarity >= threshold]
 
-    def search_raw(self, query: str, k: int) -> list[RetrievedChunk]:
+    def search_raw(self, query: str, k: int, mode: str | None = None,
+                   usage: dict | None = None) -> list[RetrievedChunk]:
+        """Top-k chunks by the configured retrieval mode, without the threshold. Every
+        result carries its cosine similarity, so the refusal threshold means the same
+        thing in every mode."""
+        mode = mode or self.settings.retrieval
         if self.count() == 0:  # nothing uploaded yet: don't spend an embedding call
             return []
         [qvec] = self.llm.embed([query])
+        if mode == "dense":
+            return self._dense(qvec, k)
+
+        pool = max(self.settings.hybrid_pool, k)
+        dense = self._dense(qvec, pool)
+        keyword = [id_ for id_, _ in self._keyword_index().top(query, pool)]
+        fused = rrf([[c.id for c in dense], keyword])
+        found = {c.id: c for c in dense}
+        missing = [i for i in fused[:pool] if i not in found]
+        if missing:
+            found.update({c.id: c for c in self._fetch(missing, qvec)})
+        candidates = [found[i] for i in fused[:pool] if i in found]
+
+        if mode == "hybrid_rerank":
+            head = candidates[: self.settings.rerank_candidates]
+            order, out = llm_rerank(self.llm, query, [c.text for c in head])
+            if out is not None and usage is not None:
+                usage["prompt_tokens"] = usage.get("prompt_tokens", 0) + out.prompt_tokens
+                usage["completion_tokens"] = (usage.get("completion_tokens", 0)
+                                              + out.completion_tokens)
+            candidates = [head[i] for i in order] + candidates[len(head):]
+        elif mode != "hybrid":
+            raise ValueError(f"unknown RETRIEVAL mode {mode!r}")
+        return candidates[:k]
+
+    def _dense(self, qvec: list[float], k: int) -> list[RetrievedChunk]:
         res = self.collection.query(
             query_embeddings=[qvec],
             n_results=k,
             include=["documents", "metadatas", "distances"],
         )
+        return [RetrievedChunk(id_, doc, meta or {}, round(1.0 - dist, 4))
+                for id_, doc, meta, dist in zip(res["ids"][0], res["documents"][0],
+                                                res["metadatas"][0], res["distances"][0])]
+
+    def _fetch(self, ids: list[str], qvec: list[float]) -> list[RetrievedChunk]:
+        """Chunks found only by keyword search, with their cosine similarity to the query."""
+        res = self.collection.get(ids=ids, include=["documents", "metadatas", "embeddings"])
+        qn = sum(x * x for x in qvec) ** 0.5 or 1.0
         out = []
-        for id_, doc, meta, dist in zip(
-            res["ids"][0], res["documents"][0], res["metadatas"][0], res["distances"][0]
-        ):
-            out.append(RetrievedChunk(id_, doc, meta or {}, round(1.0 - dist, 4)))
+        for id_, doc, meta, emb in zip(res["ids"], res["documents"], res["metadatas"],
+                                       res["embeddings"]):
+            en = sum(float(x) * float(x) for x in emb) ** 0.5 or 1.0
+            sim = sum(float(a) * b for a, b in zip(emb, qvec)) / (en * qn)
+            out.append(RetrievedChunk(id_, doc, meta or {}, round(sim, 4)))
         return out
+
+    def _keyword_index(self) -> BM25:
+        """BM25 over this collection, rebuilt whenever its set of chunk ids changes. Chunk
+        ids are content hashes, so any edit (even by another process) invalidates it."""
+        ids = self.collection.get(include=[])["ids"]
+        key = hash(tuple(sorted(ids)))
+        with self._bm25_lock:
+            if self._bm25 is None or self._bm25[0] != key:
+                res = self.collection.get(include=["documents"])
+                self._bm25 = (key, BM25(res["ids"], res["documents"]))
+            return self._bm25[1]
