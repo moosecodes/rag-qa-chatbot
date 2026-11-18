@@ -124,7 +124,7 @@ class RAGChatbot:
                 m["prompt_tokens"] += c.prompt_tokens
                 m["completion_tokens"] += c.completion_tokens
             t1 = time.perf_counter()
-            chunks = self.store.search(standalone)
+            chunks = self.store.search(standalone, usage=m)  # a reranker adds tokens
             t2 = time.perf_counter()
         except Exception as e:  # network / API / DB failure -> report, don't crash
             yield {"type": "meta", "standalone_question": question, "sources": []}

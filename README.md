@@ -162,6 +162,27 @@ out-of-scope questions (gpt-4o-mini, text-embedding-3-small, 400/60 chunks, k=5)
 The judge was gpt-4o-mini grading its own answers (set `JUDGE_MODEL` for a stronger grader),
 and 18 questions is a small set, so treat the scores as indicative.
 
+### Retrieval modes: measured, and not switched on
+
+`RETRIEVAL` can be `dense` (the default), `hybrid` (BM25 keyword search fused with embeddings
+by reciprocal rank fusion) or `hybrid_rerank` (hybrid, then gpt-4o-mini reorders the top 12).
+`python -m rag_chatbot eval --compare-retrieval` runs all three on the same index and questions:
+
+| Mode | hit@5 | hit@1 | MRR | Latency / question | Extra tokens / question |
+|---|---|---|---|---|---|
+| dense | 100% | 83% | 0.894 | 0.22 s | 0 |
+| hybrid | 100% | 83% | 0.898 | 0.29 s | 0 |
+| hybrid + rerank | 100% | 83% | 0.874 | 2.54 s | ~2,500 |
+
+On this benchmark, dense retrieval is already near the ceiling: the labelled page is ranked
+first for 15 of 18 questions, so the modes differ on only 5 questions. Hybrid fixed two of
+them and slipped on two (within noise). The reranker moved the labelled page down on three
+questions, possibly by preferring an equally good passage on an unlabelled page, while adding
+2+ seconds and ~$0.0004 per question. So the default stays `dense`. Hybrid search should matter
+more on corpora with many exact identifiers (product codes, function names, error codes),
+which this benchmark doesn't exercise. A larger, keyword-heavy test set is the next step
+before switching modes.
+
 ## Deploy (Docker behind a reverse proxy)
 
 The image builds the UI, installs the API and LibreOffice (for `.doc` / `.xls`), and ships with
@@ -206,7 +227,8 @@ See [`docs/REVIEW_v0.0.1.md`](docs/REVIEW_v0.0.1.md) for the full baseline revie
 ## Roadmap
 
 - [x] Web app (FastAPI + React) with streaming answers
-- [ ] Hybrid BM25 + dense retrieval and a reranker
+- [x] Hybrid BM25 + dense retrieval and an LLM reranker (measured; off by default, see Evaluation)
+- [ ] A larger, keyword-heavy benchmark to re-test hybrid retrieval
 - [ ] Persistent rate-limit and budget store (Redis) for multi-instance deploys
 - [x] Upload your own documents (PDF, Word, Excel, ZIP)
 - [ ] OCR for scanned PDFs

@@ -8,7 +8,7 @@ class StubStore:
         self.scores = scores
         self.settings = SimpleNamespace(min_similarity=min_similarity)
 
-    def search_raw(self, question, k):
+    def search_raw(self, question, k, mode=None, usage=None):
         return [SimpleNamespace(similarity=self.scores[question])]
 
 

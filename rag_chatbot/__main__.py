@@ -6,7 +6,7 @@
     python -m rag_chatbot ingest [--rebuild]    sync the index with DOCS_DIR
     python -m rag_chatbot chat                  interactive chat with memory
     python -m rag_chatbot ask "question"        one-shot question
-    python -m rag_chatbot eval [--docs DIR] [--no-judge] [--sweep]
+    python -m rag_chatbot eval [--docs DIR] [--no-judge] [--sweep] [--compare-retrieval]
                                                 Power BI benchmark (its own index)
 """
 
@@ -148,7 +148,8 @@ def cmd_eval(args):
                            "Introducing_Power_BI.pdf) or set EVAL_DOCS_DIR.")
     s = get_settings(docs_dir=docs, collection_name=EVAL_COLLECTION)
     bot = build_chatbot(s)
-    run(bot, use_judge=not args.no_judge, sweep=args.sweep)
+    run(bot, use_judge=not args.no_judge, sweep=args.sweep,
+        compare_retrieval=args.compare_retrieval)
 
 
 def main(argv=None):
@@ -184,6 +185,8 @@ def main(argv=None):
                     help="folder with the benchmark PDF (default: powerbi_docs)")
     sp.add_argument("--no-judge", action="store_true", help="skip LLM-as-judge scoring")
     sp.add_argument("--sweep", action="store_true", help="also compare chunk sizes")
+    sp.add_argument("--compare-retrieval", action="store_true",
+                    help="also compare dense / hybrid / hybrid + rerank retrieval")
     sp.set_defaults(func=cmd_eval)
 
     args = p.parse_args(argv)
