@@ -6,8 +6,9 @@ sources by document and page, section or spreadsheet row. When the documents don
 question, the bot refuses instead of guessing.
 
 **Web app:** a React chat UI with streamed answers, clickable `[n]` citations, a sources
-panel and an admin-only **Documents** panel (upload, list, remove), served by FastAPI with
-per-IP rate limiting and a daily spend cap.
+panel and a **My documents** panel (upload, list, remove). Users sign in with Google, and each
+account's documents are private to it. FastAPI serves it with per-user rate limits and storage
+caps and a global daily spend cap.
 
 **Measured** on the Power BI benchmark (the book *Introducing Microsoft Power BI*, which the
 project was originally built around): retrieval hit@5 100%, all 6 out-of-scope questions
@@ -22,7 +23,7 @@ The project started as a Johns Hopkins *Generative AI for Practitioners* noteboo
 mamba activate AI-ML                           # tested on Python 3.11 (AI-ML) and 3.12
 pip install -r requirements-dev.txt
 
-cp .env.example .env                           # set OPENAI_API_KEY (and ADMIN_TOKEN for web uploads)
+cp .env.example .env                           # set OPENAI_API_KEY (+ Google sign-in vars for the web app)
 
 pytest                                         # offline tests, no API key needed
 python -m rag_chatbot add report.pdf docs.zip  # add documents (PDF / Word / Excel / ZIP)
@@ -42,17 +43,40 @@ python -m rag_chatbot eval                     # Power BI benchmark (needs power
 | Legacy `.doc` / `.xls` | Converted with LibreOffice (in the Docker image; locally, install it) | as above |
 | `.zip` | Unpacked; every supported file inside is added (folders are flattened) | per file |
 
-Documents live in `DOCS_DIR` (default `documents/`), and the index mirrors that folder.
+From the CLI, documents live in `DOCS_DIR` (default `documents/`), and the index mirrors that
+folder. In the web app, each user gets their own folder and index (see below).
 Uploading a file with an existing name replaces it. Each upload is parsed and embedded before
 it is saved, so a corrupt file or an API error never replaces a working document. Scanned PDFs
 have no text layer and are rejected (run OCR first). Files copied into `DOCS_DIR` by hand are
 picked up by `python -m rag_chatbot ingest` or the next server start. Only new or changed
 files are re-embedded.
 
-In the web app, **Documents** shows the library to everyone. Uploading and removing need the
-`ADMIN_TOKEN` from `.env`. The token is kept in the browser tab only, and wrong tokens lock an
-IP out for an hour after `ADMIN_FAILURES_PER_HOUR` attempts. Without `ADMIN_TOKEN`, uploads
-are disabled.
+### Sign-in and private libraries (web app)
+
+Every page and API call except `/api/health` needs a Google sign-in. Access is controlled in
+Google Cloud Console: while the OAuth consent screen's publishing status is **Testing**, only
+the **test users** listed there can sign in. Everyone else is stopped at Google's page. Do
+not publish the OAuth app unless you want any Google account to get in.
+
+| What | Where |
+|---|---|
+| A user's files | `DOCS_DIR/users/<id>/` (`<id>` is a hash of the Google account id; no emails on disk) |
+| A user's index | Chroma collection `user-<id>` |
+| Chat history | Never stored on the server; it lives in the browser tab |
+| Session | Signed, HttpOnly, SameSite=Lax cookie, valid `SESSION_DAYS` (default 7) |
+
+Users can't list, search or delete each other's documents. Each user is capped at
+`MAX_USER_DOCS` documents and `MAX_USER_MB` of storage, and `RATE_LIMIT_PER_MINUTE` /
+`RATE_LIMIT_PER_DAY` questions. `DAILY_BUDGET_USD` stays a global cap. Removing someone from
+the test users stops new sign-ins; an existing session lasts until it expires (or until you
+change `SESSION_SECRET`, which signs everyone out).
+
+**Google OAuth client setup:** in Google Cloud Console, go to APIs & Services, then Credentials,
+then Create credentials, then OAuth client ID, and pick Web application. Add the authorized
+redirect URI `https://<your host>/api/auth/callback` (and `http://localhost:5173/api/auth/callback`
+for local dev), then put the client ID and secret in `.env` as `GOOGLE_CLIENT_ID` /
+`GOOGLE_CLIENT_SECRET`. Set `PUBLIC_URL` to the same origin, and `SESSION_SECRET` to a long
+random value.
 
 ### Web app (development)
 
@@ -64,7 +88,8 @@ uvicorn server.app:app --reload
 cd frontend && npm install && npm run dev
 ```
 
-Open http://localhost:5173. For a production-style run, `npm run build` in `frontend/`, then
+Open http://localhost:5173 (with `PUBLIC_URL=http://localhost:5173` in `.env`, so Google
+redirects back through the dev server). For a production-style run, `npm run build` in `frontend/`, then
 `uvicorn server.app:app` serves the UI at http://localhost:8000.
 
 ## How it works
@@ -88,7 +113,9 @@ question ─► condense follow-up using chat history ─► top-k search ─►
 | `rag_chatbot/chat.py` | `RAGChatbot.ask_stream()` → `meta` / `token` / `done` events (`ask()` collects them) |
 | `rag_chatbot/evaluate.py` | Retrieval, refusal, LLM-judge, and chunk-sweep evaluation |
 | `eval/golden_set.json` | 18 labeled questions, 6 out-of-scope questions, 1 multi-turn conversation |
-| `server/app.py` | FastAPI: `POST /api/chat` (SSE stream), `/api/documents` (list; upload / delete with the admin token), `/api/info`, `/api/health`, serves the UI |
+| `server/app.py` | FastAPI: Google sign-in (`/api/auth/*`, `/api/me`), `POST /api/chat` (SSE stream), `/api/documents` (the user's own library), `/api/info`, `/api/health`, serves the UI |
+| `server/auth.py` | Google OpenID Connect (authorization code + PKCE) and signed session cookies |
+| `server/users.py` | Per-user workspaces: private document folder + Chroma collection per account |
 | `server/limits.py` | Per-IP sliding-window rate limiter and a daily USD budget |
 | `frontend/` | React + TypeScript (Vite): streaming chat, citation chips, sources panel, documents panel |
 
@@ -116,19 +143,12 @@ no documents. Uploaded documents and the index are kept in the `documents` and `
 volumes, so they survive rebuilds.
 
 ```bash
-cp .env.example .env                           # set OPENAI_API_KEY and ADMIN_TOKEN
+cp .env.example .env    # OPENAI_API_KEY, GOOGLE_CLIENT_ID/SECRET, PUBLIC_URL, SESSION_SECRET
 docker compose up -d --build                   # serves on 127.0.0.1:8080
 ```
 
-Upload through the web app's **Documents** panel, or with curl:
-
-```bash
-curl -H "Authorization: Bearer $ADMIN_TOKEN" -F files=@report.pdf -F files=@more.zip \
-     https://your-host/api/documents
-```
-
-The container trusts `X-Forwarded-For` (`TRUST_PROXY_HEADERS=true`) for per-IP rate
-limiting, so it must only be reachable through a reverse proxy that overwrites that header.
+The container trusts `X-Forwarded-For` (`TRUST_PROXY_HEADERS=true`) for the per-IP sign-in
+rate limit, so it must only be reachable through a reverse proxy that overwrites that header.
 `docker-compose.yml` binds to `127.0.0.1` by default; set `BIND_ADDR` / `HOST_PORT` when the
 proxy runs in a Docker network. [`deploy/Caddyfile.ats.snippet`](deploy/Caddyfile.ats.snippet)
 is a Caddy site block with HTTPS and unbuffered streaming.
