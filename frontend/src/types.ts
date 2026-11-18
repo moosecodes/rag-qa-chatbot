@@ -46,14 +46,20 @@ export interface ChatMessage {
   error?: string;
 }
 
+export interface UserInfo {
+  email: string;
+  name: string;
+}
+
 export interface AppInfo {
   title: string;
+  user: UserInfo;
   documents: string[];
   chat_model: string;
   chunks: number;
   max_question_chars: number;
   suggestions: string[];
-  uploads_enabled: boolean;
+  sync_error: string; // set while the user's documents couldn't be indexed
 }
 
 export interface DocumentInfo {
@@ -69,9 +75,12 @@ export interface DocumentInfo {
 export interface LibraryState {
   documents: DocumentInfo[];
   chunks: number;
-  uploads_enabled: boolean;
   accepted: string[];
   max_upload_mb: number;
+  max_docs: number; // per user (0 = unlimited)
+  max_user_mb: number; // per user (0 = unlimited)
+  used_bytes: number;
+  sync_error: string;
 }
 
 export interface UploadResult {

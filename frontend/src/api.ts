@@ -1,5 +1,5 @@
 import { SSEParser } from "./sse";
-import type { AppInfo, ChatEvent, ChatMessage, LibraryState, UploadResult } from "./types";
+import type { AppInfo, ChatEvent, ChatMessage, LibraryState, UploadResult, UserInfo } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -24,45 +24,54 @@ async function errorFrom(res: Response): Promise<ApiError> {
   return new ApiError(detail, res.status, Number.isFinite(retry) && retry > 0 ? retry : undefined);
 }
 
+/** Called whenever the server says the session is gone (401), so the app can show sign-in. */
+let onUnauthorized: () => void = () => {};
+export function setUnauthorizedHandler(fn: () => void) {
+  onUnauthorized = fn;
+}
+
+async function failed(res: Response): Promise<ApiError> {
+  if (res.status === 401) onUnauthorized();
+  return errorFrom(res);
+}
+
+/** The signed-in user, or null when signed out. */
+export async function fetchMe(): Promise<UserInfo | null> {
+  const res = await fetch("/api/me");
+  if (res.status === 401) return null;
+  if (!res.ok) throw await errorFrom(res);
+  return res.json();
+}
+
+export async function logout(): Promise<void> {
+  await fetch("/api/auth/logout", { method: "POST" });
+}
+
 export async function fetchInfo(): Promise<AppInfo> {
   const res = await fetch("/api/info");
-  if (!res.ok) throw await errorFrom(res);
+  if (!res.ok) throw await failed(res);
   return res.json();
 }
 
 // ------------------------------------------------------------------ document library
 
-const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
-
 export async function fetchLibrary(): Promise<LibraryState> {
   const res = await fetch("/api/documents");
-  if (!res.ok) throw await errorFrom(res);
+  if (!res.ok) throw await failed(res);
   return res.json();
 }
 
-/** Resolves if the admin token is accepted, otherwise throws an ApiError. */
-export async function checkAdmin(token: string): Promise<void> {
-  const res = await fetch("/api/admin/check", { headers: bearer(token) });
-  if (!res.ok) throw await errorFrom(res);
-}
-
-export async function uploadDocuments(
-  files: File[],
-  token: string,
-): Promise<LibraryState & { results: UploadResult[] }> {
+export async function uploadDocuments(files: File[]): Promise<LibraryState & { results: UploadResult[] }> {
   const form = new FormData();
   for (const f of files) form.append("files", f, f.name);
-  const res = await fetch("/api/documents", { method: "POST", headers: bearer(token), body: form });
-  if (!res.ok) throw await errorFrom(res);
+  const res = await fetch("/api/documents", { method: "POST", body: form });
+  if (!res.ok) throw await failed(res);
   return res.json();
 }
 
-export async function deleteDocument(name: string, token: string): Promise<LibraryState> {
-  const res = await fetch(`/api/documents/${encodeURIComponent(name)}`, {
-    method: "DELETE",
-    headers: bearer(token),
-  });
-  if (!res.ok) throw await errorFrom(res);
+export async function deleteDocument(name: string): Promise<LibraryState> {
+  const res = await fetch(`/api/documents/${encodeURIComponent(name)}`, { method: "DELETE" });
+  if (!res.ok) throw await failed(res);
   return res.json();
 }
 
@@ -95,7 +104,7 @@ export async function streamChat(
     body: JSON.stringify({ message, history }),
     signal,
   });
-  if (!res.ok || !res.body) throw await errorFrom(res);
+  if (!res.ok || !res.body) throw await failed(res);
 
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   const parser = new SSEParser();
