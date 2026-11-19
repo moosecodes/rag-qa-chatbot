@@ -28,6 +28,7 @@ from fastapi.responses import (FileResponse, JSONResponse, RedirectResponse, Res
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from rag_chatbot import __version__
 from rag_chatbot.chat import RAGChatbot
 from rag_chatbot.config import PROJECT_ROOT
 from rag_chatbot.ingest import supported_files
@@ -330,6 +331,7 @@ def create_app(
         user, ws = workspace(request)
         return {
             "title": "Document Assistant",
+            "version": __version__,
             "user": {"email": user.email, "name": user.name, "demo": user.demo},
             "documents": [d["name"] for d in ws.library.list() if not d["error"]],
             "chat_model": ws.bot.settings.chat_model,

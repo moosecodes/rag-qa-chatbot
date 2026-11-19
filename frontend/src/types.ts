@@ -55,6 +55,7 @@ export interface UserInfo {
 
 export interface AppInfo {
   title: string;
+  version: string;
   user: UserInfo;
   documents: string[];
   chat_model: string;

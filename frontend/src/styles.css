@@ -67,7 +67,13 @@ button:disabled { cursor: not-allowed; }
 }
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .brand svg, .avatar svg { fill: var(--accent); }
+.brand svg { flex-shrink: 0; }
 .brand h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
+.build-tag {
+  margin-left: 8px; padding: 1px 7px; border: 1px solid var(--border); border-radius: 999px;
+  font-size: 11px; font-weight: 500; letter-spacing: 0; color: var(--muted); vertical-align: 2px;
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
 .brand p { margin: 0; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar-actions { display: flex; gap: 6px; flex-shrink: 0; }
 
@@ -288,8 +294,17 @@ button:disabled { cursor: not-allowed; }
   .sources-open .scrim { opacity: 1; pointer-events: auto; }
 }
 
+/* Too narrow for the title and every button on one row: title row, then a button row
+   that wraps, so no button is cut off. */
+@media (max-width: 960px) {
+  .topbar { flex-wrap: wrap; row-gap: 8px; }
+  .brand { width: 100%; }
+  .topbar-actions { width: 100%; flex-wrap: wrap; }
+}
+
 @media (max-width: 600px) {
   .topbar { padding: 10px 16px; }
+  .topbar-actions .btn { padding: 5px 10px; font-size: 13px; white-space: nowrap; }
   .brand p { display: none; }
   .messages, .empty, .composer-wrap { padding-inline: 16px; }
   .empty { padding-top: 6vh; }
@@ -300,7 +315,6 @@ button:disabled { cursor: not-allowed; }
   .avatar { display: none; }
   .modal { padding: 16px; }
   .user-chip { max-width: 140px; font-size: 12px; padding: 3px 8px; }
-  .topbar-actions { flex-shrink: 1; min-width: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

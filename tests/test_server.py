@@ -115,6 +115,8 @@ def test_me_info_and_logout(make_client):
                                                 "demo": False}
         info = client.get("/api/info").json()
         assert info["user"]["email"] == "alice@example.com" and info["documents"] == []
+        from rag_chatbot import __version__
+        assert info["version"] == __version__ and info["chat_model"]
         r = client.post("/api/auth/logout")
         assert r.status_code == 200 and SESSION_COOKIE in r.headers["set-cookie"]
         assert "max-age=0" in r.headers["set-cookie"].lower()

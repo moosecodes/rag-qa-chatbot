@@ -213,7 +213,14 @@ function ChatApp({ user, onSignOut }: { user: UserInfo; onSignOut: () => void })
             <rect x="22" y="3" width="6" height="25" rx="1.5" />
           </svg>
           <div>
-            <h1>Document Assistant</h1>
+            <h1>
+              Document Assistant
+              {info && (
+                <span className="build-tag" title={`App version ${info.version}, answering with ${info.chat_model}`}>
+                  v{info.version} · {info.chat_model}
+                </span>
+              )}
+            </h1>
             <p>{subtitle}</p>
           </div>
         </div>
