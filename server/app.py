@@ -38,6 +38,23 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
 
+# For the UI's own pages. Everything is self-hosted: the only extras are data: (favicon),
+# blob: (pdf.js worker/images) and inline style attributes (highlight boxes). API responses
+# don't get it, so an original PDF opened in a new tab keeps the browser's own viewer.
+CONTENT_SECURITY_POLICY = "; ".join([
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+])
+
 # The PDF viewer's worker is an ES module (.mjs). Slim images may lack a system MIME table,
 # and with X-Content-Type-Options: nosniff browsers refuse a module served as anything else.
 mimetypes.add_type("text/javascript", ".mjs")
@@ -99,6 +116,8 @@ def create_app(
         resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         if request.url.path.startswith("/api/"):
             resp.headers.setdefault("Cache-Control", "no-store")
+        else:
+            resp.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
         return resp
 
     for module in (meta_routes, auth_routes, document_routes, chat_routes):

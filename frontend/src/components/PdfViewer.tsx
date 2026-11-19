@@ -41,7 +41,7 @@ export default function PdfViewer({ url, title, passage, pages, labelHint, onClo
   // Load the PDF, then find the page that best matches the passage.
   useEffect(() => {
     let cancelled = false;
-    const task = getDocument({ url });
+    const task = getDocument({ url }); // pdf.js 6 needs no eval, so it runs under our strict CSP
     (async () => {
       try {
         const pdf = await task.promise;

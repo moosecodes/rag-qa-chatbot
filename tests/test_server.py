@@ -623,3 +623,20 @@ def test_module_scripts_are_served_as_javascript(tmp_path, monkeypatch):
     with TestClient(create_app(reg, WebSettings(session_secret=SECRET))) as client:
         r = client.get("/assets/pdf.worker.min-x.mjs")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/javascript")
+
+
+def test_ui_pages_get_a_content_security_policy(tmp_path, monkeypatch):
+    import server.app as app_module
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<!doctype html><title>x</title>")
+    monkeypatch.setattr(app_module, "FRONTEND_DIST", dist)
+    reg = lambda: UserRegistry(  # noqa: E731
+        __import__("rag_chatbot.config", fromlist=["Settings"]).Settings(
+            api_key="x", docs_dir=tmp_path / "d", persist_dir=tmp_path / "db"), FakeLLM())
+    with TestClient(create_app(reg, WebSettings(session_secret=SECRET))) as client:
+        csp = client.get("/").headers["content-security-policy"]
+        assert "script-src 'self'" in csp and "frame-ancestors 'none'" in csp
+        assert "unsafe-eval" not in csp
+        # API responses (including original files opened in a new tab) don't carry it
+        assert "content-security-policy" not in client.get("/api/health").headers
