@@ -35,6 +35,7 @@ pip install -r requirements-dev.txt
 cp .env.example .env                           # set OPENAI_API_KEY (+ Google sign-in vars for the web app)
 
 pytest                                         # offline tests, no API key needed
+ruff check . && mypy                            # lint and type check (also run in CI)
 python -m rag_chatbot add report.pdf docs.zip  # add documents (PDF / Word / Excel / ZIP)
 python -m rag_chatbot list                     # what is indexed
 python -m rag_chatbot chat                     # terminal chat with memory
@@ -114,6 +115,15 @@ uvicorn server.app:app --reload
 
 # terminal 2 - React dev server on :5173 (proxies /api to :8000)
 cd frontend && npm install && npm run dev
+```
+
+End-to-end tests drive the built UI in Chromium (desktop and phone sizes) against the real
+app with an offline fake LLM ([`e2e/app_server.py`](e2e/app_server.py)), so they need no API
+key: try the demo, ask a suggested question, check the cited answer, open the highlighted PDF
+passage, and fail on any Content-Security-Policy violation. CI runs them on every push.
+
+```bash
+cd frontend && npm run build && npx playwright install chromium && npm run e2e
 ```
 
 Open http://localhost:5173 (with `PUBLIC_URL=http://localhost:5173` in `.env`, so Google

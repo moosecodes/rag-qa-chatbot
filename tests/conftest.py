@@ -132,3 +132,24 @@ def write_xlsx(path: Path, sheets: dict) -> Path:
             ws.append(row)
     wb.save(str(path))
     return path
+
+
+def write_pdf(path: Path, pages: list[str]) -> Path:
+    """A small PDF with one line of real (extractable) text per page; "" = blank page."""
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+    w = PdfWriter()
+    for text in pages:
+        page = w.add_blank_page(612, 792)
+        font = DictionaryObject({NameObject("/Type"): NameObject("/Font"),
+                                 NameObject("/Subtype"): NameObject("/Type1"),
+                                 NameObject("/BaseFont"): NameObject("/Helvetica")})
+        page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): DictionaryObject(
+            {NameObject("/F1"): w._add_object(font)})})
+        stream = DecodedStreamObject()
+        stream.set_data(f"BT /F1 10 Tf 20 700 Td ({text}) Tj ET".encode())
+        page[NameObject("/Contents")] = w._add_object(stream)
+    with open(path, "wb") as fh:
+        w.write(fh)
+    return path

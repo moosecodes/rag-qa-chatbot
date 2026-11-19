@@ -14,7 +14,7 @@ from server.auth import SESSION_COOKIE, STATE_COOKIE, AuthError, Signer, User
 from server.limits import DailyBudget, RateLimiter
 from server.users import UserRegistry
 
-from .conftest import FakeLLM, write_docx
+from .conftest import FakeLLM, write_docx, write_pdf
 
 SECRET = "test-session-secret-0123456789abcdef"
 ALICE = User("sub-alice", "alice@example.com", "Alice")
@@ -602,23 +602,9 @@ def test_original_file_is_served_only_from_own_library(make_client, tmp_path):
 
 
 def test_sources_carry_document_and_pdf_pages(make_client, tmp_path):
-    from pypdf import PdfWriter
-    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
     # a 2-page PDF with real text on page 2
-    w = PdfWriter()
-    for text in ("", "The Personal Gateway connects local data to the cloud. " * 3):
-        page = w.add_blank_page(612, 792)
-        font = DictionaryObject({NameObject("/Type"): NameObject("/Font"),
-                                 NameObject("/Subtype"): NameObject("/Type1"),
-                                 NameObject("/BaseFont"): NameObject("/Helvetica")})
-        page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): DictionaryObject(
-            {NameObject("/F1"): w._add_object(font)})})
-        stream = DecodedStreamObject()
-        stream.set_data(f"BT /F1 10 Tf 20 700 Td ({text}) Tj ET".encode())
-        page[NameObject("/Contents")] = w._add_object(stream)
-    pdf = tmp_path / "g.pdf"
-    with open(pdf, "wb") as fh:
-        w.write(fh)
+    pdf = write_pdf(tmp_path / "g.pdf",
+                    ["", "The Personal Gateway connects local data to the cloud. " * 3])
 
     client, _, _ = make_client(FakeLLM(["It connects local data [1]."]))
     with client:

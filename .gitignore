@@ -19,3 +19,5 @@ rag-chat.py
 # Frontend
 frontend/node_modules/
 frontend/dist/
+test-results/
+playwright-report/
