@@ -76,6 +76,11 @@ class Settings:
     # only) exists for comparison.
     # Compare them with `python -m rag_chatbot eval --compare-retrieval`.
     retrieval: str = field(default_factory=lambda: _env("RETRIEVAL", "hybrid").lower())
+    # Multi-part questions ("What is X, and which test compares Y?"): "auto" asks the chat
+    # model to split them into up to 3 searches whose results share the top_k slots, so
+    # every part gets passages (one search tends to fill all slots from one document).
+    # Only questions that look multi-part pay for the small extra call. "off" disables it.
+    multi_query: str = field(default_factory=lambda: _env("MULTI_QUERY", "auto").lower())
     # Candidates gathered from each retriever before fusion / reranking.
     hybrid_pool: int = field(default_factory=lambda: int(_env("HYBRID_POOL", "20")))
     rerank_candidates: int = field(

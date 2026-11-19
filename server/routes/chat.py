@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from rag_chatbot.chat import RAGChatbot
+from rag_chatbot.chat import MAX_QUERIES, RAGChatbot, looks_multi_part
 from rag_chatbot.config import Settings
 
 from ..context import client_key, ctx, workspace
@@ -75,8 +75,8 @@ def chat(body: ChatRequest, request: Request):
 
 def worst_case_tokens(s: Settings, message: str, history: list[dict]) -> tuple[int, int]:
     """(prompt, completion) tokens a question can cost at most, from what it will send:
-    system prompt, top_k full-size chunks, the kept history, plus the condense and rerank
-    calls when they apply. Deliberately generous (~3 characters per token)."""
+    system prompt, top_k full-size chunks, the kept history, plus the condense, split and
+    rerank calls when they apply. Deliberately generous (~3 characters per token)."""
     kept = history[-2 * s.max_history_turns:]
     prompt = 700 + int(s.top_k * s.chunk_tokens * 1.15) + len(message) // 3
     prompt += sum(len(m["content"]) for m in kept) // 3
@@ -84,9 +84,14 @@ def worst_case_tokens(s: Settings, message: str, history: list[dict]) -> tuple[i
     if kept:  # condensing the follow-up into a standalone question
         prompt += 300 + sum(min(len(m["content"]), 600) for m in kept) // 3
         completion += 120
-    if s.retrieval == "hybrid_rerank":
-        prompt += 300 + s.rerank_candidates * 300
-        completion += 25 * s.rerank_candidates
+    searches = 1
+    if s.multi_query != "off" and looks_multi_part(message):  # the split call, then 1-3 searches
+        prompt += 400 + len(message) // 3
+        completion += 150
+        searches = MAX_QUERIES
+    if s.retrieval == "hybrid_rerank":  # one rerank call per search
+        prompt += searches * (300 + s.rerank_candidates * 300)
+        completion += searches * 25 * s.rerank_candidates
     return prompt, completion
 
 

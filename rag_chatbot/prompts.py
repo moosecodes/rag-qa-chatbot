@@ -45,6 +45,15 @@ Latest message: {question}
 
 Standalone question:"""
 
+SPLIT_PROMPT = """Split this question into separate search queries, one per distinct thing it \
+asks for, so each part can be looked up on its own in a document library. Each query must be \
+standalone (repeat names instead of "it" or "that"). If the question asks for only one thing, \
+return it unchanged as the only query. At most {max_queries} queries.
+
+Question: {question}
+
+Return JSON: {{"queries": ["...", ...]}}"""
+
 JUDGE_PROMPT = """You are grading a retrieval-augmented chatbot answer.
 
 Question: {question}

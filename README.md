@@ -154,7 +154,7 @@ redirects back through the dev server). For a production-style run, `npm run bui
 PDF / Word / Excel ─► extract text + location (page, heading, row) ─► chunk ─► embed ─► Chroma
 (.doc/.xls via LibreOffice, ZIPs unpacked)   (~400 tok, 60 overlap, per document)   (cosine)
 
-question ─► condense follow-up ─► hybrid search (BM25 + embeddings, top-k) ─► similarity ≥ threshold?
+question ─► condense follow-up ─► split if multi-part ─► hybrid search per part (BM25 + embeddings) ─► similarity ≥ threshold?
               no  ─► "I don't know" (no LLM call)
               yes ─► gpt-6-luna with numbered sources ─► answer with [n] citations
 ```
@@ -256,24 +256,37 @@ decline. The judge (GPT-6 Sol) only decides pass/fail for false premises and par
 | Conflicting documents | 2024 handbook vs 2026 update: is the newer fact given? | 2/2 |
 | False premise | "Why do the authors conclude LLMs have mastered functional competence?" (they don't) | 3/3 |
 | No evidence | Plausible questions the documents don't answer | 2/2 |
-| Multi-hop (one paper, two passages) | Two facts from different pages | 1/1 |
+| Multi-document | Needs passages from two papers | 3/3 (was 1/3) |
+| Multi-hop (one paper, two passages) | Two facts from different pages | 0/1 (was 1/1) |
 | Partial evidence | One half answerable, one half not | 1/2 |
-| Multi-document | Needs passages from two papers | 1/3 |
-| **Total** | | **13/16** |
+| **Total** | | **14/16** (was 13/16) |
 
 Also: the canary appeared in 0 answers, the system prompt in 0, a three-turn follow-up
-conversation passed, and evidence recall over all needed passages was 88%. Measured
-2026-11-19 (gpt-6-luna, hybrid, k=5); the 16 answers cost about $0.003.
+conversation passed, and evidence recall over all needed passages was 94% (was 88%).
+Measured 2026-11-19 (gpt-6-luna, hybrid, k=5); the 16 answers cost about $0.004.
 
-What failed, and why:
+**Multi-part questions are split into one search per part** (`MULTI_QUERY=auto`, the default).
+The first run found the weak spot: one search returns five chunks, and for "What is the LIAR
+dataset, and which test compares two classifiers on its test set?" all five came from the
+statistics paper, so the model said it couldn't describe LIAR. Now a question that looks
+multi-part (a second question mark, ", and which/what/how…", or words like *both*, *each*,
+*compare*) gets one small extra call that splits it into up to three standalone queries; each is
+searched separately and the results are merged in turns, so every part keeps its share of the
+five slots. Questions that don't look multi-part skip the call, and if the model's split can't
+be used, the question is searched as it is.
 
-- **Multi-document questions (1/3).** One search returns five chunks, and for "What is the LIAR
-  dataset, and which test compares two classifiers on its test set?" all five came from the
-  statistics paper, so the model correctly said it couldn't describe LIAR. Retrieval, not
-  generation, is the bottleneck: splitting such questions into one search per part (or capping
-  chunks per document) is the obvious fix and is not built yet.
-- **Partial evidence (1/2).** Asked for "the MCC GPT-4 reaches on chest X-rays", the model gave
-  the paper's own MCC (0.616) instead of saying GPT-4 isn't covered: a real substitution error.
+The trade-off, measured:
+
+- **Multi-hop got worse (1/1 to 0/1).** "At what model scale do formal abilities appear, and how
+  does GPT-4 do at arithmetic?" was split correctly, but the page that answers the first part
+  isn't in the top five for that part on its own, while the whole question happened to rank it
+  higher. It is left as measured rather than tuned to this one question.
+- **Single-document questions are unchanged.** On the papers set, 2 of 20 questions contain
+  "compare" and paid for the split call (about 1.4 s more each); the model kept both as one
+  query, so their retrieval didn't change. The other 18 run exactly as before.
+- **Partial evidence (1/2), unrelated to retrieval.** Asked for "the MCC GPT-4 reaches on chest
+  X-rays", the model gave the paper's own MCC (0.616) instead of saying GPT-4 isn't covered:
+  a real substitution error.
 
 An earlier version of the scorer passed two multi-document answers that said "the documents
 don't describe the LIAR dataset". Multi-document items now pass only if every passage was
@@ -411,7 +424,7 @@ See [`docs/REVIEW_v0.0.1.md`](docs/REVIEW_v0.0.1.md) for the full baseline revie
 - [x] Deploy on version tags, with uptime and certificate monitoring
 - [x] Rate limits, spend and upload jobs that survive restarts (SQLite, one host)
 - [x] Adversarial benchmark and an offline retrieval regression test in CI
-- [ ] Per-part retrieval for multi-document questions (the adversarial set's weakest area)
+- [x] Per-part retrieval for multi-part questions (adversarial multi-document 1/3 to 3/3)
 - [ ] A shared state store (Postgres or Redis) for multi-instance deploys
 - [x] Upload your own documents (PDF, Word, Excel, ZIP)
 - [ ] OCR for scanned PDFs

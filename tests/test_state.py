@@ -354,3 +354,15 @@ def test_ready_reports_ok_and_fails_closed(app_with_state):
         r = client.get("/api/ready")
         assert r.status_code == 503 and r.json()["checks"]["state_db"] == "fail"
         assert "Error" not in r.text  # no internals
+
+
+def test_worst_case_covers_the_split_call_and_one_rerank_per_search(settings):
+    s = settings.with_overrides(top_k=5, chunk_tokens=400, max_output_tokens=700)
+    single = worst_case_tokens(s, "What does the gateway do?", [])
+    multi = worst_case_tokens(s, "What is LIAR, and which test compares classifiers?", [])
+    assert multi[0] > single[0] and multi[1] > single[1]
+    rr = s.with_overrides(retrieval="hybrid_rerank")
+    assert (worst_case_tokens(rr, "What is LIAR, and which test?", [])[0]
+            - worst_case_tokens(rr, "What is LIAR?", [])[0]) > 2 * (300 + 12 * 300)
+    off = s.with_overrides(multi_query="off")
+    assert worst_case_tokens(off, "What is LIAR, and which test?", [])[0] < multi[0]

@@ -122,3 +122,62 @@ def test_midstream_failure_keeps_partial_answer(make_bot):
     done = list(bot.ask_stream("What does the Personal Gateway do?"))[-1]
     assert done["answer"].startswith("one two")
     assert "request failed" in done["answer"] and done["error"]
+
+
+# --------------------------------------------------------- multi-part questions
+
+from rag_chatbot.chat import looks_multi_part  # noqa: E402
+
+
+@pytest.mark.parametrize("question, multi", [
+    ("What is the LIAR dataset, and which test compares two classifiers?", True),
+    ("How do the survey and the metrics paper each describe AUC?", True),
+    ("Which metrics are discussed in both papers?", True),
+    ("What is X? How is it used?", True),
+    ("What is the difference between formal and functional competence?", False),
+    ("What does the Personal Gateway do?", False),
+    ("Explain precision and recall", False),
+])
+def test_multi_part_gate(question, multi):
+    assert looks_multi_part(question) is multi
+
+
+SPLIT = '{"queries": ["What does the Personal Gateway do?", "What is row-level security?"]}'
+
+
+def test_multi_part_question_gives_every_part_its_passages(make_bot):
+    bot, llm = make_bot(FakeLLM([SPLIT, "Answer [1][2]."]), top_k=2)
+    res = bot.ask("What does the Personal Gateway do, and what is row-level security?")
+    texts = " ".join(s.text for s in res.sources)
+    assert "Personal Gateway" in texts and "Row-level security" in texts
+    assert res.metrics["queries"] == 2 and res.metrics["split_tokens"] == 120
+    assert res.metrics["prompt_tokens"] == 200  # split call + answer, both counted
+    assert len(llm.chat_calls) == 2
+
+
+def test_single_part_question_makes_no_split_call(make_bot):
+    bot, llm = make_bot(FakeLLM(["Answer [1]."]))
+    res = bot.ask("What does the Personal Gateway do?")
+    assert res.metrics["queries"] == 1 and "split_tokens" not in res.metrics
+    assert len(llm.chat_calls) == 1
+
+
+@pytest.mark.parametrize("reply", ["not json", '{"queries": []}', '{"wrong": 1}'])
+def test_a_bad_split_falls_back_to_one_search(make_bot, reply):
+    bot, llm = make_bot(FakeLLM([reply, "Answer [1]."]))
+    res = bot.ask("What does the Personal Gateway do, and how?")
+    assert not res.error and res.metrics["queries"] == 1 and res.sources
+
+
+def test_multi_query_off(make_bot):
+    bot, llm = make_bot(FakeLLM(["Answer [1]."]), multi_query="off")
+    bot.ask("What does the Personal Gateway do, and what is row-level security?")
+    assert len(llm.chat_calls) == 1
+
+
+def test_search_many_round_robin_and_dedupe(make_bot):
+    bot, _ = make_bot()
+    got = bot.store.search_many(["Personal Gateway local PC", "row-level security roles",
+                                 "Personal Gateway local PC"], k=3, min_similarity=0.0)
+    assert len({c.id for c in got}) == len(got) == 3
+    assert "Personal Gateway" in got[0].text and "Row-level" in got[1].text

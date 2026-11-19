@@ -340,6 +340,24 @@ class VectorStore:
         res = self.search_raw(query, k, usage=usage)
         return [r for r in res if r.similarity >= threshold]
 
+    def search_many(self, queries: list[str], k: int | None = None,
+                    min_similarity: float | None = None,
+                    usage: dict | None = None) -> list[RetrievedChunk]:
+        """One search per query, merged round-robin (best of each query first, then second
+        best...) and de-duplicated, so every query keeps its share of the k slots."""
+        k = k or self.settings.top_k
+        if len(queries) == 1:
+            return self.search(queries[0], k, min_similarity, usage)
+        lists = [self.search(q, k, min_similarity, usage) for q in queries]
+        merged: list[RetrievedChunk] = []
+        seen: set[str] = set()
+        for rank in range(k):
+            for results in lists:
+                if rank < len(results) and results[rank].id not in seen:
+                    seen.add(results[rank].id)
+                    merged.append(results[rank])
+        return merged[:k]
+
     def search_raw(self, query: str, k: int, mode: str | None = None,
                    usage: dict | None = None) -> list[RetrievedChunk]:
         """Top-k chunks by the configured retrieval mode, without the threshold. Every

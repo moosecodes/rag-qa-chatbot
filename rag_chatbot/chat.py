@@ -11,6 +11,8 @@ Event types:
 
 from __future__ import annotations
 
+import json
+import re
 import time
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field
@@ -21,10 +23,25 @@ from .prompts import (
     CONDENSE_PROMPT,
     REFUSAL,
     SOURCE_TEMPLATE,
+    SPLIT_PROMPT,
     SYSTEM_PROMPT,
     USER_TEMPLATE,
 )
 from .vectorstore import RetrievedChunk, VectorStore
+
+MAX_QUERIES = 3
+
+# Cheap gate for the split call: a second question mark, ", and which/what/how...", or words
+# that ask about several things at once. Plain "X and Y" (one topic) doesn't trigger it.
+_MULTI_PART = re.compile(
+    r"\?.+\?|\band\s+(what|which|how|why|who|where|when|whether|is|are|does|do|did|can"
+    r"|under what|in what)\b|\b(both|each|respectively|compare|comparison|versus|vs\.?)\b",
+    re.I | re.S)
+
+
+def looks_multi_part(question: str) -> bool:
+    return bool(_MULTI_PART.search(question))
+
 
 SEARCH_FAILED = "Sorry, I couldn't search the documents right now. Please try again."
 LLM_FAILED = "Sorry, the language model request failed. Please try again."
@@ -96,6 +113,21 @@ class RAGChatbot:
         )
         return (out.text.strip() or question), out
 
+    def split(self, question: str) -> tuple[list[str], ChatCompletion | None]:
+        """Search queries for a question: itself, or one per part if it asks for several
+        things. Never raises: on any problem the question is searched as it is."""
+        if self.settings.multi_query == "off" or not looks_multi_part(question):
+            return [question], None
+        try:
+            out = self.llm.chat([{"role": "user", "content": SPLIT_PROMPT.format(
+                question=question, max_queries=MAX_QUERIES)}], temperature=0, json_mode=True)
+            queries = [str(q).strip()[:300] for q in json.loads(out.text)["queries"]
+                       if str(q).strip()]
+        except Exception:  # noqa: BLE001  (a bad split must never break answering)
+            return [question], None
+        unique = list(dict.fromkeys(queries))[:MAX_QUERIES]
+        return (unique or [question]), out
+
     # --------------------------------------------------------------------- main
     def ask_stream(self, question: str, history: list[dict] | None = None) -> Iterator[dict]:
         question = (question or "").strip()
@@ -124,7 +156,13 @@ class RAGChatbot:
                 m["prompt_tokens"] += c.prompt_tokens
                 m["completion_tokens"] += c.completion_tokens
             t1 = time.perf_counter()
-            chunks = self.store.search(standalone, usage=m)  # a reranker adds tokens
+            queries, sp = self.split(standalone)
+            if sp:
+                m["split_tokens"] = sp.total_tokens
+                m["prompt_tokens"] += sp.prompt_tokens
+                m["completion_tokens"] += sp.completion_tokens
+            m["queries"] = len(queries)
+            chunks = self.store.search_many(queries, usage=m)  # a reranker adds tokens
             t2 = time.perf_counter()
         except Exception as e:  # network / API / DB failure -> report, don't crash
             yield {"type": "meta", "standalone_question": question, "sources": []}
