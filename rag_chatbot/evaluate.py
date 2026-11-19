@@ -27,6 +27,9 @@ from .prompts import JUDGE_PROMPT
 from .vectorstore import RetrievedChunk, VectorStore
 
 GOLDEN = PROJECT_ROOT / "eval" / "golden_set.json"
+# name -> golden set. "powerbi": one 2016 book (the original benchmark); "papers": the four
+# openly licensed papers in the demo library, with questions that name their document.
+BENCHMARKS = {"powerbi": GOLDEN, "papers": PROJECT_ROOT / "eval" / "golden_papers.json"}
 RESULTS_DIR = PROJECT_ROOT / "eval" / "results"
 
 
@@ -34,10 +37,13 @@ def load_golden(path: Path = GOLDEN) -> dict:
     return json.loads(path.read_text())
 
 
-def first_hit_rank(chunks: list[RetrievedChunk], expected: list[str]) -> int | None:
+def first_hit_rank(chunks: list[RetrievedChunk], expected: list[str],
+                   document: str = "") -> int | None:
+    """Rank of the first chunk covering an expected page (of `document`, when given: with
+    several documents, page 5 of the wrong paper is a miss)."""
     exp = set(expected)
     for rank, c in enumerate(chunks, 1):
-        if exp & set(c.pages):
+        if (not document or c.document == document) and exp & set(c.pages):
             return rank
     return None
 
@@ -46,7 +52,7 @@ def retrieval_metrics(store: VectorStore, items: list[dict], k: int) -> dict:
     ranks, per_q = [], []
     for it in items:
         chunks = store.search_raw(it["question"], k)
-        r = first_hit_rank(chunks, it["expected_pages"])
+        r = first_hit_rank(chunks, it["expected_pages"], it.get("expected_document", ""))
         ranks.append(r)
         per_q.append({"id": it["id"], "rank": r, "top_similarity": chunks[0].similarity,
                       "retrieved_pages": [c.metadata.get("page_range") for c in chunks]})
@@ -140,7 +146,9 @@ def end_to_end(bot: RAGChatbot, golden: dict, use_judge: bool, progress=print) -
                         {"role": "assistant", "content": last.answer}]
         assert last is not None, f"conversation {conv['id']} has no turns"
         res = last
-        pages = {p for s in res.sources for p in _expand(s.pages)}
+        doc = conv.get("expected_document_last_turn", "")
+        pages = {p for s in res.sources if not doc or s.document == doc
+                 for p in _expand(s.pages)}
         hit = bool(pages & set(conv["expected_pages_last_turn"]))
         convo_rows.append({"id": conv["id"], "standalone_question": res.standalone_question,
                            "hit": hit, "answer": res.answer})
@@ -210,7 +218,7 @@ def retrieval_comparison(store: VectorStore, items: list[dict], k: int,
         ranks, started = [], time.perf_counter()
         for it in items:
             ranks.append(first_hit_rank(st.search_raw(it["question"], k, usage=usage),
-                                        it["expected_pages"]))
+                                        it["expected_pages"], it.get("expected_document", "")))
         n = len(items)
         row = {"mode": mode,
                "hit_rate": round(sum(r is not None for r in ranks) / n, 3),
@@ -227,8 +235,8 @@ def retrieval_comparison(store: VectorStore, items: list[dict], k: int,
 
 
 def run(bot: RAGChatbot, *, use_judge: bool = True, sweep: bool = False,
-        compare_retrieval: bool = False, progress=print) -> dict:
-    golden = load_golden()
+        compare_retrieval: bool = False, benchmark: str = "powerbi", progress=print) -> dict:
+    golden = load_golden(BENCHMARKS[benchmark])
     store, s = bot.store, bot.settings
     started = time.time()
 
@@ -257,6 +265,7 @@ def run(bot: RAGChatbot, *, use_judge: bool = True, sweep: bool = False,
     e2e = end_to_end(bot, golden, use_judge, progress)
 
     report: dict[str, Any] = {
+        "benchmark": benchmark,
         "timestamp": datetime.now().isoformat(timespec="seconds"),
         "settings": {"chat_model": s.chat_model, "judge_model": s.judge_model,
                      "retrieval": s.retrieval,
@@ -277,9 +286,11 @@ def run(bot: RAGChatbot, *, use_judge: bool = True, sweep: bool = False,
 
     report["elapsed_s"] = round(time.time() - started, 1)
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    path = RESULTS_DIR / f"eval-{datetime.now():%Y%m%d-%H%M%S}.json"
+    suffix = "" if benchmark == "powerbi" else f"-{benchmark}"
+    path = RESULTS_DIR / f"eval{suffix}-{datetime.now():%Y%m%d-%H%M%S}.json"
     path.write_text(json.dumps(report, indent=2, ensure_ascii=False))
-    (RESULTS_DIR / "latest.json").write_text(json.dumps(report, indent=2, ensure_ascii=False))
+    (RESULTS_DIR / f"latest{suffix}.json").write_text(
+        json.dumps(report, indent=2, ensure_ascii=False))
 
     progress("\n== Summary ==")
     progress(f"  Retrieval hit@{s.top_k}:        {retr['hit_rate']:.0%}   (MRR {retr['mrr']:.2f})")

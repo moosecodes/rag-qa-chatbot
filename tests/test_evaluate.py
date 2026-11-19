@@ -35,3 +35,29 @@ def test_separable_scores_use_midpoint():
     cal = threshold_calibration(StubStore(scores), golden(["real"], ["junk"]))
     assert cal["separable"] and cal["suggested_min_similarity"] == 0.4
     assert cal["needs_llm_refusal"] == []
+
+
+def test_hits_must_come_from_the_expected_document():
+    from rag_chatbot.evaluate import first_hit_rank
+    from rag_chatbot.vectorstore import RetrievedChunk
+
+    def chunk(doc, pages):
+        return RetrievedChunk(f"{doc}-{pages}", "text", {"source": doc, "pages": pages}, 0.5)
+
+    ranked = [chunk("other.pdf", "5"), chunk("paper.pdf", "4,5")]
+    assert first_hit_rank(ranked, ["5"]) == 1  # single-document sets: pages only
+    assert first_hit_rank(ranked, ["5"], "paper.pdf") == 2  # page 5 of the wrong paper misses
+    assert first_hit_rank(ranked, ["9"], "paper.pdf") is None
+
+
+def test_papers_golden_set_is_well_formed():
+    from rag_chatbot.evaluate import BENCHMARKS, load_golden
+
+    g = load_golden(BENCHMARKS["papers"])
+    ids = [q["id"] for q in g["in_domain"] + g["out_of_domain"]]
+    assert len(ids) == len(set(ids)) and len(g["in_domain"]) >= 16
+    docs = {q["expected_document"] for q in g["in_domain"]}
+    assert len(docs) == 4  # every paper is covered
+    for q in g["in_domain"]:
+        assert q["expected_pages"] and all(p.isdigit() for p in q["expected_pages"])
+        assert q["reference"] and q["question"].endswith("?")

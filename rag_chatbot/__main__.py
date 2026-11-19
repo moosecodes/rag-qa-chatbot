@@ -6,7 +6,8 @@
     python -m rag_chatbot ingest [--rebuild]    sync the index with DOCS_DIR
     python -m rag_chatbot chat                  interactive chat with memory
     python -m rag_chatbot ask "question"        one-shot question
-    python -m rag_chatbot eval [--docs DIR] [--no-judge] [--sweep] [--compare-retrieval]
+    python -m rag_chatbot eval [--set powerbi|papers] [--docs DIR] [--no-judge] [--sweep]
+                               [--compare-retrieval]
                                                 Power BI benchmark (its own index)
 """
 
@@ -137,20 +138,30 @@ def cmd_chat(_args):
         history += [{"role": "user", "content": q}, {"role": "assistant", "content": res.answer}]
 
 
+EVAL_SETS = {
+    # set -> (default documents folder, collection, what the folder must hold)
+    "powerbi": (lambda: os.environ.get("EVAL_DOCS_DIR") or "powerbi_docs", EVAL_COLLECTION,
+                "Introducing_Power_BI.pdf"),
+    "papers": (lambda: str(get_settings().docs_dir / "demo"), "eval-papers",
+               "the four open papers listed in eval/golden_papers.json"),
+}
+
+
 def cmd_eval(args):
-    """The golden set targets the Power BI book, so eval indexes that book into its own
-    collection; the uploaded-documents index is never touched."""
+    """Each golden set indexes its own documents into its own collection; the
+    uploaded-documents index is never touched."""
     from .evaluate import run
 
-    docs = Path(args.docs)
+    default_docs, collection, needs = EVAL_SETS[args.set]
+    docs = Path(args.docs or default_docs())
     docs = docs if docs.is_absolute() else PROJECT_ROOT / docs
     if not any(docs.glob("*.pdf")):
-        raise RuntimeError(f"No benchmark PDF in {docs}. Pass --docs DIR (the folder holding "
-                           "Introducing_Power_BI.pdf) or set EVAL_DOCS_DIR.")
-    s = get_settings(docs_dir=docs, collection_name=EVAL_COLLECTION)
+        raise RuntimeError(f"No benchmark PDFs in {docs}. Pass --docs DIR (the folder holding "
+                           f"{needs}).")
+    s = get_settings(docs_dir=docs, collection_name=collection)
     bot = build_chatbot(s)
     run(bot, use_judge=not args.no_judge, sweep=args.sweep,
-        compare_retrieval=args.compare_retrieval)
+        compare_retrieval=args.compare_retrieval, benchmark=args.set)
 
 
 def main(argv=None):
@@ -181,9 +192,13 @@ def main(argv=None):
     sp.add_argument("--json", action="store_true")
     sp.set_defaults(func=cmd_ask)
 
-    sp = sub.add_parser("eval", help="run the Power BI benchmark evaluation")
-    sp.add_argument("--docs", default=os.environ.get("EVAL_DOCS_DIR") or "powerbi_docs",
-                    help="folder with the benchmark PDF (default: powerbi_docs)")
+    sp = sub.add_parser("eval", help="run a benchmark evaluation (golden question set)")
+    sp.add_argument("--set", choices=sorted(EVAL_SETS), default="powerbi",
+                    help="powerbi: the original one-book benchmark (default); papers: four "
+                         "open research papers, questions name their document")
+    sp.add_argument("--docs", default=None,
+                    help="folder with the set's PDFs (default: powerbi_docs or $EVAL_DOCS_DIR "
+                         "for powerbi, DOCS_DIR/demo for papers)")
     sp.add_argument("--no-judge", action="store_true", help="skip LLM-as-judge scoring")
     sp.add_argument("--sweep", action="store_true", help="also compare chunk sizes")
     sp.add_argument("--compare-retrieval", action="store_true",

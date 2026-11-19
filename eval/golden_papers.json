@@ -1,0 +1,241 @@
+{
+  "description": "Multi-document evaluation set over the four openly licensed papers in the demo library (CC BY 4.0 / CC BY-NC 4.0). expected_pages are physical PDF pages; a retrieval hit means a retrieved chunk from expected_document covers one of them. reference is a short ground-truth summary used by the LLM judge.",
+  "in_domain": [
+    {
+      "id": "formal-vs-functional",
+      "question": "What is the difference between formal and functional linguistic competence?",
+      "expected_document": "disassociating_language_and_thought_in_llms.pdf",
+      "expected_pages": [
+        "1",
+        "2",
+        "3"
+      ],
+      "reference": "Formal linguistic competence is knowledge of the rules and statistical regularities of a language; functional linguistic competence is the ability to understand and use language in real-world situations. In the brain they rely on different mechanisms."
+    },
+    {
+      "id": "good-at-language-fallacy",
+      "question": "What is the 'good at language, so good at thought' fallacy?",
+      "expected_document": "disassociating_language_and_thought_in_llms.pdf",
+      "expected_pages": [
+        "2"
+      ],
+      "reference": "The fallacy that an entity that is good at language (producing long coherent text) must also be good at thinking, i.e. possess rich knowledge and reasoning. Its mirror is the 'bad at thought -> bad at language' fallacy."
+    },
+    {
+      "id": "functional-domains",
+      "question": "Which non-linguistic capacities does functional linguistic competence require?",
+      "expected_document": "disassociating_language_and_thought_in_llms.pdf",
+      "expected_pages": [
+        "2",
+        "9",
+        "11"
+      ],
+      "reference": "Formal reasoning, world knowledge, situation modeling (tracking objects, agents and events) and social reasoning/cognition."
+    },
+    {
+      "id": "multiple-demand",
+      "question": "Which brain network supports formal reasoning, as opposed to the language network?",
+      "expected_document": "disassociating_language_and_thought_in_llms.pdf",
+      "expected_pages": [
+        "12"
+      ],
+      "reference": "The multiple demand network, engaged by many cognitively demanding tasks such as logic and mathematical reasoning; it is distinct from the language network."
+    },
+    {
+      "id": "aphasia",
+      "question": "What do studies of people with aphasia show about language and thought?",
+      "expected_document": "disassociating_language_and_thought_in_llms.pdf",
+      "expected_pages": [
+        "3",
+        "5"
+      ],
+      "reference": "People with severe (even global) aphasia, a language impairment often caused by stroke, can still perform many non-linguistic cognitive tasks, showing that thought does not depend on the language network."
+    },
+    {
+      "id": "modular-models",
+      "question": "What kind of model architecture do the authors think real-life language use will need?",
+      "expected_document": "disassociating_language_and_thought_in_llms.pdf",
+      "expected_pages": [
+        "14",
+        "15"
+      ],
+      "reference": "Modular models that mimic the brain's division of labour between formal and functional competence, e.g. separate circuits or augmenting LLMs with external modules/tools."
+    },
+    {
+      "id": "mcnemar",
+      "question": "Which test should I use to compare the sensitivity of two classifiers on a single test set?",
+      "expected_document": "evaluation_metrics_and_statistical_tests_for_ML.pdf",
+      "expected_pages": [
+        "7",
+        "8",
+        "9"
+      ],
+      "reference": "McNemar's test: a non-parametric test that only needs the two discordant counts and is typically used to compare sensitivity or specificity of two classifiers on one test set."
+    },
+    {
+      "id": "several-models",
+      "question": "How should I compare several models evaluated on multiple data sets?",
+      "expected_document": "evaluation_metrics_and_statistical_tests_for_ML.pdf",
+      "expected_pages": [
+        "7",
+        "8"
+      ],
+      "reference": "Use Friedman's test on the models' ranks across data sets; Bonferroni correction of many pairwise tests has been suggested but is overly conservative."
+    },
+    {
+      "id": "mcc",
+      "question": "What does Matthews' correlation coefficient measure?",
+      "expected_document": "evaluation_metrics_and_statistical_tests_for_ML.pdf",
+      "expected_pages": [
+        "2"
+      ],
+      "reference": "MCC measures the correlation between the real and predicted classes of the instances, using all four values of the confusion matrix."
+    },
+    {
+      "id": "dice",
+      "question": "What is the Dice score used for?",
+      "expected_document": "evaluation_metrics_and_statistical_tests_for_ML.pdf",
+      "expected_pages": [
+        "5",
+        "7"
+      ],
+      "reference": "The Sørensen–Dice similarity coefficient measures the overlap between a predicted segment (e.g. by a CNN) and the ground-truth segment, used to evaluate image segmentation."
+    },
+    {
+      "id": "wilcoxon",
+      "question": "Why use the Wilcoxon signed-rank test instead of a paired t-test on cross-validation results?",
+      "expected_document": "evaluation_metrics_and_statistical_tests_for_ML.pdf",
+      "expected_pages": [
+        "8"
+      ],
+      "reference": "The paired t-test on cross-validation results has problems (dependent samples, weak power), so the non-parametric Wilcoxon signed-rank test, testing whether the median of paired differences is zero, is the better alternative for comparing two models."
+    },
+    {
+      "id": "liar",
+      "question": "What is the LIAR dataset?",
+      "expected_document": "Motivations, Methods and Metrics of Misinformation Detection- An NLP Perspective.pdf",
+      "expected_pages": [
+        "3"
+      ],
+      "reference": "A benchmark of 12,836 short statements collected from the fact-checking website PolitiFact via its API, annotated with six fine-grained truthfulness classes."
+    },
+    {
+      "id": "fakenewsnet",
+      "question": "What does the FakeNewsNet dataset contain?",
+      "expected_document": "Motivations, Methods and Metrics of Misinformation Detection- An NLP Perspective.pdf",
+      "expected_pages": [
+        "3",
+        "4"
+      ],
+      "reference": "Headlines and body texts of fake and real news articles from BuzzFeed and PolitiFact, plus social engagement data from Twitter (user-news relations, user networks, profiles)."
+    },
+    {
+      "id": "misinfo-metrics",
+      "question": "Which metrics are most widely used to evaluate misinformation detection?",
+      "expected_document": "Motivations, Methods and Metrics of Misinformation Detection- An NLP Perspective.pdf",
+      "expected_pages": [
+        "8"
+      ],
+      "reference": "Precision, recall, F1 and accuracy (with AUC also reported in some works)."
+    },
+    {
+      "id": "related-tasks",
+      "question": "Which related NLP tasks can help misinformation detection?",
+      "expected_document": "Motivations, Methods and Metrics of Misinformation Detection- An NLP Perspective.pdf",
+      "expected_pages": [
+        "2"
+      ],
+      "reference": "Stance detection, abstractive summarization, fact checking, rumor detection and sentiment analysis."
+    },
+    {
+      "id": "rst",
+      "question": "How is Rhetorical Structure Theory used to detect misinformation?",
+      "expected_document": "Motivations, Methods and Metrics of Misinformation Detection- An NLP Perspective.pdf",
+      "expected_pages": [
+        "6",
+        "7"
+      ],
+      "reference": "RST extracts discourse-level features about the coherence of a story (relations such as Circumstance, Evidence, Purpose), often combined with a Vector Space Model to classify misinformation."
+    },
+    {
+      "id": "review-sources",
+      "question": "Where did the NLP literature review get its papers and metadata?",
+      "expected_document": "state_of_the_art_of_NLP.pdf",
+      "expected_pages": [
+        "3",
+        "4",
+        "10"
+      ],
+      "reference": "Papers and metadata came from arXiv (fetched on 26 August 2021 with the query 'natural language processing'), combined with Semantic Scholar for the citation network and other metadata."
+    },
+    {
+      "id": "popular-datasets",
+      "question": "Which datasets are the most popular in NLP research?",
+      "expected_document": "state_of_the_art_of_NLP.pdf",
+      "expected_pages": [
+        "7",
+        "8"
+      ],
+      "reference": "Wikipedia is the most popular; the top four also include Twitter, Facebook and WordNet."
+    },
+    {
+      "id": "languages",
+      "question": "After English, which languages are studied most in NLP papers?",
+      "expected_document": "state_of_the_art_of_NLP.pdf",
+      "expected_pages": [
+        "9"
+      ],
+      "reference": "Chinese, then German, French, Spanish and Arabic (English 2215 papers, Chinese 809, German 682, French 533)."
+    },
+    {
+      "id": "why-spacy",
+      "question": "Why did the review use spaCy instead of a transformers pipeline?",
+      "expected_document": "state_of_the_art_of_NLP.pdf",
+      "expected_pages": [
+        "6"
+      ],
+      "reference": "Because spaCy was simpler to use and performed faster."
+    }
+  ],
+  "out_of_domain": [
+    {
+      "id": "ood-nonsense",
+      "question": "purple elephant sandwich quantum banana"
+    },
+    {
+      "id": "ood-recipe",
+      "question": "How do I make banana bread?"
+    },
+    {
+      "id": "ood-geography",
+      "question": "What is the capital of Australia?"
+    },
+    {
+      "id": "ood-sports",
+      "question": "Who won the 2022 FIFA World Cup?"
+    },
+    {
+      "id": "ood-near-mckinsey",
+      "question": "What does McKinsey's State of AI survey say about generative AI adoption?"
+    },
+    {
+      "id": "ood-near-finetune",
+      "question": "How do I fine-tune a large language model on my company's data?"
+    }
+  ],
+  "conversations": [
+    {
+      "id": "followup-mcnemar",
+      "turns": [
+        "What does McNemar's test compare?",
+        "And when should I use the DeLong test instead?"
+      ],
+      "expected_document_last_turn": "evaluation_metrics_and_statistical_tests_for_ML.pdf",
+      "expected_pages_last_turn": [
+        "7",
+        "8",
+        "9"
+      ]
+    }
+  ]
+}

@@ -19,9 +19,10 @@ panel where **View in PDF** opens the original page with the cited passage highl
 account's documents are private to it. FastAPI serves it with per-user rate limits and storage
 caps and a global daily spend cap.
 
-**Measured** on the Power BI benchmark (the book *Introducing Microsoft Power BI*, which the
-project was originally built around): retrieval hit@5 100%, all 6 out-of-scope questions
-refused, judge faithfulness 5.0/5 on an 18-question test set (see [Evaluation](#evaluation)).
+**Measured** on two benchmarks, graded by a stronger model than the one answering: a
+407-page book (retrieval hit@5 100%, 6/6 out-of-scope questions refused, faithfulness
+4.94/5) and four research papers (hit@5 95–100%, faithfulness 4.95/5). See
+[Evaluation](#evaluation).
 
 The project started as a Johns Hopkins *Generative AI for Practitioners* notebook (tag
 `v0.0.1`, archived in `notebooks/`) and was rebuilt as a tested Python package plus web app.
@@ -100,6 +101,19 @@ sudo docker compose cp suggestions.txt app:/app/documents/demo/
 sudo docker compose restart app
 ```
 
+#### The demo library
+
+The public demo uses four openly licensed papers, so visitors can open and download them:
+
+| Paper | License |
+|---|---|
+| Mahowald, Ivanova, Blank, Kanwisher, Tenenbaum, Fedorenko. *Dissociating language and thought in large language models.* [arXiv:2301.06627](https://arxiv.org/abs/2301.06627) (2024) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Rainio, Teuho, Klén. *Evaluation metrics and statistical tests for machine learning.* Scientific Reports 14, 6086 (2024). [doi:10.1038/s41598-024-56706-x](https://doi.org/10.1038/s41598-024-56706-x) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Su, Wan, Liu, Huang. *Motivations, Methods and Metrics of Misinformation Detection: An NLP Perspective.* Natural Language Processing Research 1(1–2) (2020). [doi:10.2991/nlpr.d.200522.001](https://doi.org/10.2991/nlpr.d.200522.001) | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) |
+| Sawicki, Ganzha, Paprzycki. *The State of the Art of Natural Language Processing: A Systematic Automated Review of NLP Literature Using NLP Techniques.* Data Intelligence 5(3) (2023). [doi:10.1162/dint_a_00213](https://doi.org/10.1162/dint_a_00213) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
+The files are used unmodified. The same papers make up the `eval --set papers` benchmark.
+
 **Google OAuth client setup:** in Google Cloud Console, go to APIs & Services, then Credentials,
 then Create credentials, then OAuth client ID, and pick Web application. Add the authorized
 redirect URI `https://<your host>/api/auth/callback` (and `http://localhost:5173/api/auth/callback`
@@ -162,42 +176,52 @@ question ─► condense follow-up using chat history ─► top-k search ─►
 
 ## Evaluation
 
-The golden set targets the book *Introducing Microsoft Power BI*, so `eval` indexes that PDF
-into its own `eval-benchmark` collection (`--docs DIR`, default `powerbi_docs/`, or set
-`EVAL_DOCS_DIR`) and never touches your uploaded documents. Results on 18 labeled questions + 6
-out-of-scope questions (measured with gpt-4o-mini, the chat model before gpt-6-luna;
-text-embedding-3-small, 400/60 chunks, k=5):
+Two golden question sets, each indexed into its own collection (uploaded documents are never
+touched). Answers come from gpt-6-luna and are graded by a stronger model, GPT-6 Sol
+(`JUDGE_MODEL=gpt-6-sol`), so the model never grades its own answers.
 
-| Metric | Result |
-|---|---|
-| Retrieval hit@5 / hit@1 / MRR | 100% / 83% / 0.89 |
-| In-scope answered / out-of-scope refused | 18/18 / 6/6 |
-| Judge: faithfulness / correctness / citations (1–5) | 5.0 / 4.89 / 4.67 |
-| Mean latency | ~2–3 s |
+```bash
+JUDGE_MODEL=gpt-6-sol python -m rag_chatbot eval                    # Power BI book (powerbi_docs/)
+JUDGE_MODEL=gpt-6-sol python -m rag_chatbot eval --set papers       # the four demo papers (DOCS_DIR/demo)
+```
 
-The judge was gpt-4o-mini grading its own answers (set `JUDGE_MODEL` for a stronger grader),
-and 18 questions is a small set, so treat the scores as indicative.
+| | Power BI book | Four research papers |
+|---|---|---|
+| Corpus | 1 book (2016), 407 pages | 4 open-access papers ([demo library](#the-demo-library)), 100 pages |
+| Questions | 18 in-scope, 6 out-of-scope, 1 follow-up | 20 in-scope (5 per paper, each names its document), 6 out-of-scope, 1 follow-up |
+| Retrieval hit@5 / hit@1 / MRR | 100% / 83% / 0.89 | 95% / 75% / 0.81 |
+| In-scope answered / out-of-scope refused | 18/18 / 6/6 | 20/20 / 5/6 * |
+| Judge: faithfulness / correctness / citations (1–5) | 4.94 / 4.39 / 4.94 | 4.95 / 4.50 / 4.95 |
+| Mean latency | 1.6 s | 1.5 s |
 
-### Retrieval modes: measured, and not switched on
+Measured 2026-11-18 with dense retrieval (the default), text-embedding-3-small, 400/60-token
+chunks, k=5. In the papers set a hit only counts if the chunk comes from the expected paper,
+so page 5 of the wrong paper is a miss. \* The unrefused question was "How do I fine-tune a
+large language model on my company's data?": the answer said the documents don't cover it and
+pointed to related passages, which the strict metric counts as answered. The old self-graded
+scores (gpt-4o-mini judging itself) were higher on correctness (4.89); the outside judge is
+stricter, so these are the more honest numbers. With 18–20 questions, one question is about
+5 points, so treat small differences as noise.
+
+### Retrieval modes
 
 `RETRIEVAL` can be `dense` (the default), `hybrid` (BM25 keyword search fused with embeddings
 by reciprocal rank fusion) or `hybrid_rerank` (hybrid, then the chat model reorders the top 12).
-`python -m rag_chatbot eval --compare-retrieval` runs all three on the same index and questions:
+`eval --compare-retrieval` runs all three on the same index and questions:
 
-| Mode | hit@5 | hit@1 | MRR | Latency / question | Extra tokens / question |
+| Mode | Power BI MRR | Papers hit@5 | Papers MRR | Latency / question | Extra tokens / question |
 |---|---|---|---|---|---|
-| dense | 100% | 83% | 0.894 | 0.22 s | 0 |
-| hybrid | 100% | 83% | 0.898 | 0.29 s | 0 |
-| hybrid + rerank | 100% | 83% | 0.874 | 2.54 s | ~2,500 |
+| dense | 0.894 | 95% | 0.806 | 0.25 s | 0 |
+| hybrid | 0.907 | 100% | 0.908 | 0.24 s | 0 |
+| hybrid + rerank | 0.819 | 100% | 0.975 | 2.3–2.9 s | ~2,500 |
 
-On this benchmark, dense retrieval is already near the ceiling: the labelled page is ranked
-first for 15 of 18 questions, so the modes differ on only 5 questions. Hybrid fixed two of
-them and slipped on two (within noise). The reranker moved the labelled page down on three
-questions, possibly by preferring an equally good passage on an unlabelled page, while adding
-2+ seconds and ~$0.0004 per question. So the default stays `dense`. Hybrid search should matter
-more on corpora with many exact identifiers (product codes, function names, error codes),
-which this benchmark doesn't exercise. A larger, keyword-heavy test set is the next step
-before switching modes.
+On one book with distinctive vocabulary, dense retrieval is already near the ceiling and the
+modes differ by noise. On four papers that share vocabulary (models, evaluation, language),
+keywords matter: dense missed the passage for "Which metrics are most widely used to evaluate
+misinformation detection?" (it names precision, recall and F1), and hybrid found it. End to
+end with hybrid, the papers set reached 100% hit@5 and judged correctness rose from 4.50 to
+4.60, at no extra cost or latency. The reranker ranks best on the papers but worst on the book,
+and adds about 2.5 s and ~$0.0003 per question, so it stays opt-in.
 
 ## Deploy (Docker behind a reverse proxy)
 
@@ -244,7 +268,7 @@ See [`docs/REVIEW_v0.0.1.md`](docs/REVIEW_v0.0.1.md) for the full baseline revie
 
 - [x] Web app (FastAPI + React) with streaming answers
 - [x] Hybrid BM25 + dense retrieval and an LLM reranker (measured; off by default, see Evaluation)
-- [ ] A larger, keyword-heavy benchmark to re-test hybrid retrieval
+- [x] A second, multi-document benchmark (four papers) to re-test hybrid retrieval
 - [ ] Persistent rate-limit and budget store (Redis) for multi-instance deploys
 - [x] Upload your own documents (PDF, Word, Excel, ZIP)
 - [ ] OCR for scanned PDFs
