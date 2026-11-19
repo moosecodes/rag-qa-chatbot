@@ -100,6 +100,12 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
+# Chroma's get_or_create_collection isn't atomic: two threads creating the same new
+# collection at once can both try to insert it (UniqueConstraintError). Creation is rare,
+# so one process-wide lock is enough.
+_CREATE_LOCK = threading.Lock()
+
+
 class VectorStore:
     def __init__(self, settings: Settings, llm: LLMBackend, client=None):
         self.settings = settings
@@ -118,9 +124,10 @@ class VectorStore:
     # ------------------------------------------------------------------ indexing
     @property
     def collection(self):
-        return self.client.get_or_create_collection(
-            self.settings.collection_name, metadata={"hnsw:space": "cosine"}
-        )
+        with _CREATE_LOCK:
+            return self.client.get_or_create_collection(
+                self.settings.collection_name, metadata={"hnsw:space": "cosine"}
+            )
 
     def count(self) -> int:
         return self.collection.count()

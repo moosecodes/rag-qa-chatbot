@@ -110,3 +110,32 @@ def test_threshold_filters_irrelevant_results(settings, sample_chunks):
     assert store.search("purple elephant sandwich quantum banana") == []
     # raw search still returns k "least bad" results - what v0.0.1 sent to the LLM
     assert len(store.search_raw("purple elephant sandwich quantum banana", 3)) == 3
+
+
+def test_concurrent_first_use_creates_the_collection_once(settings):
+    """Two requests touching a brand-new library at once used to race in Chroma's
+    get_or_create_collection (UniqueConstraintError) and fail the sync."""
+    import threading
+
+    from rag_chatbot.vectorstore import VectorStore
+
+    from .conftest import FakeLLM
+
+    for attempt in range(5):
+        s = settings.with_overrides(collection_name=f"race-{attempt}")
+        store = VectorStore(s, FakeLLM())
+        barrier, errors = threading.Barrier(8), []
+
+        def touch(barrier=barrier, store=store, errors=errors):
+            barrier.wait()
+            try:
+                store.count()
+            except Exception as e:  # pragma: no cover - the bug being guarded against
+                errors.append(e)
+
+        threads = [threading.Thread(target=touch) for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert errors == []

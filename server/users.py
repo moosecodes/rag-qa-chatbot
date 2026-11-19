@@ -110,8 +110,11 @@ class UserRegistry:
                     self._spaces.popitem(last=False)
             else:
                 self._spaces.move_to_end(key)
-        if not ws.ready and self._due(ws):
-            with ws.lock:  # per workspace, so one user's first sync doesn't block others
+        if not ws.ready:
+            # Per workspace, so one user's first sync doesn't block others. Taking the lock
+            # before checking _due() makes a request that arrives mid-sync wait for it,
+            # instead of seeing a half-built (empty) library.
+            with ws.lock:
                 if not ws.ready and self._due(ws):
                     ws.last_attempt = time.monotonic()
                     try:

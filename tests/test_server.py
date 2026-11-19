@@ -728,3 +728,34 @@ def test_demo_guests_cannot_see_upload_jobs(make_client):
     with client:
         login(client, User.guest())
         assert client.get("/api/documents/jobs/anything").status_code in (401, 403)
+
+
+def test_requests_during_the_first_sync_wait_for_it(settings, tmp_path):
+    """A request arriving while the library is being indexed used to skip the in-progress
+    sync and see an empty library (e.g. no "Try the demo" button right after a restart)."""
+    import threading
+
+    started, release = threading.Event(), threading.Event()
+
+    class SlowLLM(FakeLLM):
+        def embed(self, texts):
+            started.set()
+            assert release.wait(10)
+            return super().embed(texts)
+
+    docs = tmp_path / "docs" / "demo"
+    docs.mkdir(parents=True)
+    write_docx(docs / "guide.docx", [("Gateway", ["The Personal Gateway connects data. " * 5])])
+    registry = UserRegistry(settings.with_overrides(docs_dir=tmp_path / "docs"), SlowLLM())
+    first = threading.Thread(target=registry.demo)
+    first.start()
+    assert started.wait(5)  # first sync is embedding
+    counts = []
+    second = threading.Thread(target=lambda: counts.append(registry.demo().bot.store.count()))
+    second.start()
+    second.join(0.3)
+    assert second.is_alive()  # waiting for the sync, not answering with an empty library
+    release.set()
+    first.join(5)
+    second.join(5)
+    assert counts and counts[0] > 0
