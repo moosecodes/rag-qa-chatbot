@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from rag_chatbot.chat import RAGChatbot
+from rag_chatbot.config import Settings
 
 from ..context import client_key, ctx, workspace
 from ..limits import DailyBudget
@@ -46,8 +47,12 @@ def chat(body: ChatRequest, request: Request):
             {"detail": f"Questions are limited to {c.web.max_question_chars} characters."},
             status_code=422)
 
-    decision = c.budget.check()
+    history = [m.model_dump() for m in body.history]
+    # Hold the worst-case cost first, so simultaneous questions can't overshoot the cap.
+    estimate = c.budget.cost(*worst_case_tokens(ws.bot.settings, message, history))
+    decision, reservation = c.budget.reserve(estimate)
     if not decision.allowed:
+        log.info("chat refused: budget", extra={"fields": {"reason": decision.reason}})
         return JSONResponse({"detail": decision.reason}, status_code=503,
                             headers={"Retry-After": str(decision.retry_after)})
     if user.demo:
@@ -55,18 +60,37 @@ def chat(body: ChatRequest, request: Request):
     else:
         decision = c.limiter.check(f"user:{user.id}")  # per account, not per IP
     if not decision.allowed:
+        c.budget.release(reservation)
+        log.info("chat refused: rate limit",
+                 extra={"fields": {"demo": user.demo, "retry_after": decision.retry_after}})
         return JSONResponse({"detail": decision.reason}, status_code=429,
                             headers={"Retry-After": str(decision.retry_after)})
 
-    history = [m.model_dump() for m in body.history]
     return StreamingResponse(
-        _stream(ws.bot, c.budget, message, history),
+        _stream(ws.bot, c.budget, reservation, message, history),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 
-def _stream(bot: RAGChatbot, budget: DailyBudget, message: str,
+def worst_case_tokens(s: Settings, message: str, history: list[dict]) -> tuple[int, int]:
+    """(prompt, completion) tokens a question can cost at most, from what it will send:
+    system prompt, top_k full-size chunks, the kept history, plus the condense and rerank
+    calls when they apply. Deliberately generous (~3 characters per token)."""
+    kept = history[-2 * s.max_history_turns:]
+    prompt = 700 + int(s.top_k * s.chunk_tokens * 1.15) + len(message) // 3
+    prompt += sum(len(m["content"]) for m in kept) // 3
+    completion = s.max_output_tokens
+    if kept:  # condensing the follow-up into a standalone question
+        prompt += 300 + sum(min(len(m["content"]), 600) for m in kept) // 3
+        completion += 120
+    if s.retrieval == "hybrid_rerank":
+        prompt += 300 + s.rerank_candidates * 300
+        completion += 25 * s.rerank_candidates
+    return prompt, completion
+
+
+def _stream(bot: RAGChatbot, budget: DailyBudget, reservation: str, message: str,
             history: list[dict]) -> Iterator[str]:
     streamed_chars = 0
     finished = False
@@ -77,7 +101,15 @@ def _stream(bot: RAGChatbot, budget: DailyBudget, message: str,
             elif event["type"] == "done":
                 finished = True
                 m = event["metrics"]
-                cost = budget.record(m.get("prompt_tokens", 0), m.get("completion_tokens", 0))
+                cost = budget.settle(reservation, m.get("prompt_tokens", 0),
+                                     m.get("completion_tokens", 0))
+                log.info("chat answered", extra={"fields": {
+                    "refused": event["refused"], "error": bool(event["error"]),
+                    "latency_s": m.get("latency_s"), "retrieval_s": m.get("retrieval_s"),
+                    "generation_s": m.get("generation_s"),
+                    "prompt_tokens": m.get("prompt_tokens", 0),
+                    "completion_tokens": m.get("completion_tokens", 0),
+                    "cost_usd": round(cost, 6), "retrieval": bot.settings.retrieval}})
                 if event["error"]:
                     log.warning("chat error: %s", event["error"])
                     event = {**event, "error": "upstream_error"}  # don't leak internals
@@ -86,5 +118,7 @@ def _stream(bot: RAGChatbot, budget: DailyBudget, message: str,
                     "top_similarity", "total_tokens")} | {"cost_usd": round(cost, 6)}}
             yield sse(event)
     finally:
-        if not finished:  # client disconnected mid-answer: record a conservative estimate
-            budget.record(2500, streamed_chars // 3)
+        if not finished:  # client disconnected mid-answer: charge a conservative estimate
+            budget.settle(reservation, 2500, streamed_chars // 3)
+            log.info("chat stream closed early",
+                     extra={"fields": {"streamed_chars": streamed_chars}})

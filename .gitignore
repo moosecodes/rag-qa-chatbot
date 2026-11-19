@@ -12,6 +12,7 @@ __pycache__/
 # Secrets & generated data
 .env
 chroma_db/
+data/
 eval/results/*
 !eval/results/.gitkeep
 rag-chat.py

@@ -51,7 +51,7 @@ def build_app():
     web = WebSettings(session_secret="e2e-session-secret-0123456789abcdef", demo_enabled=True,
                       google_client_id="", google_client_secret="", public_url="",
                       cors_origins=[], trust_proxy_headers=False,
-                      demo_rate_per_minute=100, demo_rate_per_day=1000)
+                      demo_rate_per_minute=100, demo_rate_per_day=1000, state_db="")
     return create_app(lambda: registry, web)
 
 

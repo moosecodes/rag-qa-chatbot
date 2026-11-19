@@ -70,6 +70,13 @@ class FakeLLM:
         yield ChatCompletion(text, prompt_tokens=100, completion_tokens=20)
 
 
+@pytest.fixture(autouse=True)
+def _hermetic_server_env(monkeypatch):
+    """A developer's .env must not point tests at a real state file or change log output."""
+    monkeypatch.setenv("STATE_DB", "")
+    monkeypatch.setenv("LOG_FORMAT", "text")
+
+
 @pytest.fixture
 def fake_llm():
     return FakeLLM()

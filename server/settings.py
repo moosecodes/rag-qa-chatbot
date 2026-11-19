@@ -54,6 +54,9 @@ class WebSettings:
     demo_rate_per_minute: int = field(default_factory=lambda: _env_int("DEMO_RATE_PER_MINUTE", 3))
     demo_rate_per_day: int = field(default_factory=lambda: _env_int("DEMO_RATE_PER_DAY", 20))
     demo_session_hours: int = field(default_factory=lambda: _env_int("DEMO_SESSION_HOURS", 4))
+    # --- Durable state (rate limits, spend ledger, upload jobs): a SQLite file ---
+    # Empty = in memory (reset on restart). The Docker image sets /app/data/state.sqlite3.
+    state_db: str = field(default_factory=lambda: os.environ.get("STATE_DB", ""))
     # Owner of documents uploaded before sign-in existed; moved to them on first sign-in.
     legacy_owner_email: str = field(
         default_factory=lambda: os.environ.get("LEGACY_OWNER_EMAIL", ""))

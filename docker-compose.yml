@@ -11,11 +11,16 @@ services:
     env_file: .env
     ports:
       - "${BIND_ADDR:-127.0.0.1}:${HOST_PORT:-8080}:8080"
-    # Uploaded documents and their index persist across rebuilds and restarts.
+    # Uploaded documents, their index and the state database (rate limits, the daily
+    # spend ledger, upload jobs in progress) persist across rebuilds and restarts.
     volumes:
       - documents:/app/documents
       - index:/app/chroma_db
+      - data:/app/data
+    # Time for in-flight answers to finish on redeploy; unfinished upload jobs resume.
+    stop_grace_period: 30s
 
 volumes:
   documents:
   index:
+  data:

@@ -7,6 +7,7 @@
 **/.pytest_cache
 **/.DS_Store
 chroma_db
+data
 eval/results
 notebooks
 tests

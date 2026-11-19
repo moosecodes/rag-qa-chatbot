@@ -16,6 +16,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     ANONYMIZED_TELEMETRY=False \
     TRUST_PROXY_HEADERS=true \
+    STATE_DB=/app/data/state.sqlite3 \
+    LOG_FORMAT=json \
     PORT=8080
 WORKDIR /app
 
@@ -31,15 +33,17 @@ COPY rag_chatbot/ rag_chatbot/
 COPY server/ server/
 COPY --from=web /app/frontend/dist frontend/dist
 
-# Uploaded documents and the vector index live in volumes (see docker-compose.yml), so
-# they survive rebuilds. The image itself ships with no documents.
+# Uploaded documents, the vector index and the state database (rate limits, spend, upload
+# jobs) live in volumes (see docker-compose.yml), so they survive rebuilds. The image
+# itself ships with no documents.
 RUN useradd --create-home --uid 10001 app \
- && mkdir -p documents chroma_db \
+ && mkdir -p documents chroma_db data \
  && chown -R app:app /app
 USER app
 
 EXPOSE 8080
+# Liveness only (/api/health). /api/ready also checks the state database and vector store.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD python -c "import urllib.request,os; urllib.request.urlopen(f'http://127.0.0.1:{os.environ[\"PORT\"]}/api/health', timeout=4)"
 
-CMD ["sh", "-c", "exec uvicorn server.app:app --host 0.0.0.0 --port ${PORT} --workers 1 --no-server-header"]
+CMD ["sh", "-c", "exec uvicorn server.app:app --host 0.0.0.0 --port ${PORT} --workers 1 --no-server-header --no-access-log"]

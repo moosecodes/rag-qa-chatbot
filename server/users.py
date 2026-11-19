@@ -65,10 +65,18 @@ class UserRegistry:
         self._lock = threading.Lock()
 
     def settings_for(self, user: User) -> Settings:
+        return self._owner_settings(user.id)
+
+    def _owner_settings(self, owner_id: str) -> Settings:
         return self.settings.with_overrides(
-            docs_dir=self.settings.docs_dir / "users" / user.id,
-            collection_name=f"user-{user.id}",
+            docs_dir=self.settings.docs_dir / "users" / owner_id,
+            collection_name=f"user-{owner_id}",
         )
+
+    def for_owner(self, owner_id: str) -> Workspace:
+        """A signed-in user's workspace by id alone (resuming their upload jobs after a
+        restart, when no request carries their User). Never the demo library."""
+        return self._workspace(owner_id, self._owner_settings(owner_id), legacy=False)
 
     def demo_settings(self) -> Settings:
         return self.settings.with_overrides(docs_dir=self.settings.docs_dir / "demo",

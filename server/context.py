@@ -13,6 +13,7 @@ from .auth import SESSION_COOKIE, Signer, User
 from .jobs import JobManager
 from .limits import DailyBudget, RateLimiter
 from .settings import WebSettings
+from .state import StateDB
 from .users import UserRegistry, Workspace
 
 log = logging.getLogger("server")
@@ -21,6 +22,7 @@ log = logging.getLogger("server")
 @dataclass
 class AppContext:
     web: WebSettings
+    db: StateDB = field(init=False)  # durable counters and jobs (server/state.py)
     sessions: Signer = field(init=False)
     states: Signer = field(init=False)
     limiter: RateLimiter = field(init=False)       # questions per signed-in user
@@ -31,11 +33,17 @@ class AppContext:
 
     def __post_init__(self) -> None:
         web = self.web
-        self.limiter = RateLimiter(web.rate_per_minute, web.rate_per_day)
-        self.demo_limiter = RateLimiter(web.demo_rate_per_minute, web.demo_rate_per_day)
-        self.login_limiter = RateLimiter(web.login_per_minute, 0)
-        self.budget = DailyBudget(web.daily_budget_usd, web.price_in_per_1m, web.price_out_per_1m)
-        self.jobs = JobManager()
+        self.db = db = StateDB(web.state_db)
+        if not db.persistent:
+            log.warning("STATE_DB not set: rate limits, spend and upload jobs are kept in "
+                        "memory and reset on restart")
+        self.limiter = RateLimiter(web.rate_per_minute, web.rate_per_day, db=db, name="user")
+        self.demo_limiter = RateLimiter(web.demo_rate_per_minute, web.demo_rate_per_day,
+                                        db=db, name="demo")
+        self.login_limiter = RateLimiter(web.login_per_minute, 0, db=db, name="login")
+        self.budget = DailyBudget(web.daily_budget_usd, web.price_in_per_1m,
+                                  web.price_out_per_1m, db=db)
+        self.jobs = JobManager(db=db)
         if not web.session_secret:
             log.warning("SESSION_SECRET not set: using a random one, so restarts sign everyone out")
         elif len(web.session_secret) < 32:

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import mimetypes
+import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
@@ -24,6 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from rag_chatbot.config import PROJECT_ROOT
 
 from .context import AppContext, client_key, public_base  # noqa: F401  (re-exported)
+from .observability import configure_logging, new_request_id, request_id
 from .routes import auth as auth_routes
 from .routes import chat as chat_routes
 from .routes import documents as document_routes
@@ -34,7 +36,10 @@ from .users import UserRegistry
 __all__ = ["WebSettings", "create_app", "app"]
 
 log = logging.getLogger("server")
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+access_log = logging.getLogger("server.access")
+configure_logging()
+
+QUIET_PATHS = ("/api/health", "/api/ready")  # polled by Docker and the uptime check
 
 FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
 
@@ -80,10 +85,14 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        app.state.users = factory()
+        app.state.users = users = factory()
         log.info("Ready; Google sign-in %s", "configured" if context.signin_ready else
                  "NOT configured (set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)")
+        resumed = context.jobs.recover(lambda owner: users.for_owner(owner).library)
+        if resumed:
+            log.info("resumed %d upload job(s) interrupted by the last shutdown", resumed)
         yield
+        context.jobs.shutdown()
 
     app = FastAPI(title="Document RAG Chatbot", lifespan=lifespan, docs_url="/api/docs",
                   openapi_url="/api/openapi.json", redoc_url=None)
@@ -119,6 +128,32 @@ def create_app(
         else:
             resp.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
         return resp
+
+    @app.middleware("http")
+    async def request_context(request: Request, call_next):
+        """Outermost: give the request an id, log one line per request (method, route
+        template - never the raw path, which can hold document names - status, time to
+        response headers; a streamed answer is logged separately when it finishes)."""
+        rid = new_request_id(request.headers.get("x-request-id"))
+        token = request_id.set(rid)
+        started = time.perf_counter()
+        status = 500
+        try:
+            resp = await call_next(request)
+            status = resp.status_code
+            resp.headers["X-Request-ID"] = rid
+            return resp
+        finally:
+            route = request.scope.get("route")
+            path = getattr(route, "path", None) or (
+                "/api/*" if request.url.path.startswith("/api/") else "/ui")
+            access_log.log(
+                logging.DEBUG if request.url.path in QUIET_PATHS else logging.INFO,
+                "%s %s %s", request.method, path, status,
+                extra={"fields": {"method": request.method, "route": path, "status": status,
+                                  "duration_ms": round((time.perf_counter() - started) * 1000,
+                                                       1)}})
+            request_id.reset(token)
 
     for module in (meta_routes, auth_routes, document_routes, chat_routes):
         app.include_router(module.router)
