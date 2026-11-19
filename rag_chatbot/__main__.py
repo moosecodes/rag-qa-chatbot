@@ -6,9 +6,9 @@
     python -m rag_chatbot ingest [--rebuild]    sync the index with DOCS_DIR
     python -m rag_chatbot chat                  interactive chat with memory
     python -m rag_chatbot ask "question"        one-shot question
-    python -m rag_chatbot eval [--set powerbi|papers] [--docs DIR] [--no-judge] [--sweep]
-                               [--compare-retrieval]
-                                                Power BI benchmark (its own index)
+    python -m rag_chatbot eval [--set powerbi|papers|adversarial] [--docs DIR] [--no-judge]
+                               [--sweep] [--compare-retrieval] [--record-fixture]
+                                                run a benchmark (each set has its own index)
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import sys
 import textwrap
 from pathlib import Path
@@ -144,13 +145,32 @@ EVAL_SETS = {
                 "Introducing_Power_BI.pdf"),
     "papers": (lambda: str(get_settings().docs_dir / "demo"), "eval-papers",
                "the four open papers listed in eval/golden_papers.json"),
+    # the papers plus the synthetic documents in eval/fixtures/adversarial
+    "adversarial": (lambda: str(get_settings().docs_dir / "demo"), "eval-adversarial",
+                    "the four open papers listed in eval/golden_papers.json"),
 }
+ADVERSARIAL_DOCS = PROJECT_ROOT / "eval" / "fixtures" / "adversarial"
+
+
+def _adversarial_corpus(papers: Path) -> Path:
+    """The papers plus the synthetic documents, gathered in one (git-ignored) folder.
+    copy2 keeps modification times, so unchanged files aren't re-embedded next run."""
+    corpus = PROJECT_ROOT / "eval" / ".corpus" / "adversarial"
+    corpus.mkdir(parents=True, exist_ok=True)
+    wanted = [*papers.glob("*.pdf"), *ADVERSARIAL_DOCS.glob("*.pdf")]
+    for f in wanted:
+        target = corpus / f.name
+        if not target.exists() or target.stat().st_size != f.stat().st_size:
+            shutil.copy2(f, target)
+    for stale in set(corpus.glob("*.pdf")) - {corpus / f.name for f in wanted}:
+        stale.unlink()
+    return corpus
 
 
 def cmd_eval(args):
     """Each golden set indexes its own documents into its own collection; the
     uploaded-documents index is never touched."""
-    from .evaluate import run
+    from .evaluate import record_retrieval_fixture, run, run_adversarial
 
     default_docs, collection, needs = EVAL_SETS[args.set]
     docs = Path(args.docs or default_docs())
@@ -158,8 +178,18 @@ def cmd_eval(args):
     if not any(docs.glob("*.pdf")):
         raise RuntimeError(f"No benchmark PDFs in {docs}. Pass --docs DIR (the folder holding "
                            f"{needs}).")
+    if args.set == "adversarial":
+        docs = _adversarial_corpus(docs)
     s = get_settings(docs_dir=docs, collection_name=collection)
     bot = build_chatbot(s)
+    if args.record_fixture:
+        if args.set == "adversarial":
+            raise RuntimeError("--record-fixture records a retrieval set (powerbi or papers)")
+        record_retrieval_fixture(bot.store, args.set)
+        return
+    if args.set == "adversarial":
+        run_adversarial(bot, use_judge=not args.no_judge)
+        return
     run(bot, use_judge=not args.no_judge, sweep=args.sweep,
         compare_retrieval=args.compare_retrieval, benchmark=args.set)
 
@@ -195,14 +225,18 @@ def main(argv=None):
     sp = sub.add_parser("eval", help="run a benchmark evaluation (golden question set)")
     sp.add_argument("--set", choices=sorted(EVAL_SETS), default="powerbi",
                     help="powerbi: the original one-book benchmark (default); papers: four "
-                         "open research papers, questions name their document")
+                         "open research papers, questions name their document; adversarial: "
+                         "harder and hostile questions over the papers plus synthetic docs")
     sp.add_argument("--docs", default=None,
                     help="folder with the set's PDFs (default: powerbi_docs or $EVAL_DOCS_DIR "
                          "for powerbi, DOCS_DIR/demo for papers)")
     sp.add_argument("--no-judge", action="store_true", help="skip LLM-as-judge scoring")
     sp.add_argument("--sweep", action="store_true", help="also compare chunk sizes")
     sp.add_argument("--compare-retrieval", action="store_true",
-                    help="also compare dense / hybrid / hybrid + rerank retrieval")
+                    help="also compare dense / BM25 / hybrid / hybrid + rerank retrieval")
+    sp.add_argument("--record-fixture", action="store_true",
+                    help="save the index and question embeddings to eval/fixtures so the "
+                         "offline retrieval regression test can replay them (no answers)")
     sp.set_defaults(func=cmd_eval)
 
     args = p.parse_args(argv)

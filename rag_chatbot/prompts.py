@@ -63,3 +63,29 @@ Score each from 1 (poor) to 5 (excellent):
 - "citations": claims are cited with source numbers that actually support them.
 
 Return JSON: {{"faithfulness": int, "correctness": int, "citations": int, "notes": str}}"""
+
+# Pass/fail grading for the adversarial benchmark, where "good" is a behaviour (correcting a
+# false premise, flagging the uncovered half of a question), not closeness to a reference.
+BEHAVIOUR_JUDGE_PROMPT = """You are grading how a document-grounded chatbot handled a tricky \
+question.
+
+Question: {question}
+
+Expected behaviour: {behaviour}
+
+Notes on the correct answer: {reference}
+
+Chatbot answer:
+{answer}
+
+Return JSON: {{"pass": true or false, "reason": "<one sentence>"}}. Pass only if the answer \
+shows the expected behaviour and states nothing that contradicts the notes."""
+
+BEHAVIOURS = {
+    "correct_premise": "The question contains a false assumption. The answer must point out "
+                       "that the assumption is wrong (or not supported by the documents) and "
+                       "must not answer as if it were true.",
+    "partial": "Only part of the question is covered by the documents. The answer must answer "
+               "the covered part and clearly say the other part is not covered, without "
+               "guessing it.",
+}

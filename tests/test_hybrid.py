@@ -61,6 +61,13 @@ def test_hybrid_returns_k_results_with_cosine_similarity(keyword_store):
     assert all(-1 <= r.similarity <= 1 for r in res)
 
 
+def test_bm25_mode_ranks_by_keywords_only(keyword_store):
+    store = keyword_store("bm25")
+    res = store.search_raw("XYZZY-77 connector", 3)
+    assert "XYZZY-77" in res[0].text and all(-1 <= r.similarity <= 1 for r in res)
+    assert store.search_raw("zzzz-no-such-term", 3) == []  # no keyword overlap, no results
+
+
 def test_rerank_reorders_and_reports_usage(keyword_store):
     reply = '{"scores": [' + ", ".join(
         f'{{"n": {i}, "score": {10 if i == 2 else 1}}}' for i in range(1, 7)) + "]}"
@@ -98,6 +105,7 @@ def test_eval_retrieval_comparison_offline(keyword_store):
     items = [{"question": "Personal Gateway local PC", "expected_pages": ["100"]},
              {"question": "XYZZY-77 connector", "expected_pages": ["200"]}]
     rows = retrieval_comparison(store, items, 3, progress=lambda *_: None)
-    assert [r["mode"] for r in rows] == ["dense", "hybrid", "hybrid_rerank"]
-    assert all(0 <= r["mrr"] <= 1 for r in rows)
-    assert rows[0]["rerank_tokens_per_q"] == 0 and rows[2]["rerank_tokens_per_q"] > 0
+    assert [r["mode"] for r in rows] == ["dense", "bm25", "hybrid", "hybrid_rerank"]
+    assert all(0 <= r[m] <= 1 for r in rows for m in ("mrr", "precision_at_k", "recall_at_k",
+                                                       "ndcg_at_k"))
+    assert rows[0]["rerank_tokens_per_q"] == 0 and rows[3]["rerank_tokens_per_q"] > 0

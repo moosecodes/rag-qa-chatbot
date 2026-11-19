@@ -72,7 +72,8 @@ class Settings:
     )
 
     # "hybrid" (the default: BM25 keywords + embeddings, fused), "dense" (embeddings only) or
-    # "hybrid_rerank" (hybrid, then the chat model reorders the candidates).
+    # "hybrid_rerank" (hybrid, then the chat model reorders the candidates). "bm25" (keywords
+    # only) exists for comparison.
     # Compare them with `python -m rag_chatbot eval --compare-retrieval`.
     retrieval: str = field(default_factory=lambda: _env("RETRIEVAL", "hybrid").lower())
     # Candidates gathered from each retriever before fusion / reranking.

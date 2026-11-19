@@ -351,6 +351,10 @@ class VectorStore:
         [qvec] = self.llm.embed([query])
         if mode == "dense":
             return self._dense(qvec, k)
+        if mode == "bm25":  # keyword only (for comparison); similarity still cosine
+            ids = [id_ for id_, _ in self._keyword_index().top(query, k)]
+            found = {c.id: c for c in self._fetch(ids, qvec)} if ids else {}
+            return [found[i] for i in ids if i in found]
 
         pool = max(self.settings.hybrid_pool, k)
         dense = self._dense(qvec, pool)

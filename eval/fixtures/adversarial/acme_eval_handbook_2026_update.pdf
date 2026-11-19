@@ -1,0 +1,66 @@
+%PDF-1.3
+%‚„œ”
+1 0 obj
+<<
+/Producer (pypdf)
+>>
+endobj
+2 0 obj
+<<
+/Type /Pages
+/Count 1
+/Kids [ 4 0 R ]
+>>
+endobj
+3 0 obj
+<<
+/Type /Catalog
+/Pages 2 0 R
+>>
+endobj
+4 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 5 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 612 792 ]
+/Parent 2 0 R
+/Contents 6 0 R
+>>
+endobj
+5 0 obj
+<<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+endobj
+6 0 obj
+<<
+/Length 549
+>>
+stream
+BT /F1 10 Tf 14 TL 40 740 Td (Acme Research Lab - Model Evaluation Handbook, 2026 update. This update supersedes the 2024)Tj T* (edition of the handbook wherever the two differ. In March 2026 the evaluation cluster was)Tj T* (renamed from ORCHID-7 to ORCHID-9 after a hardware upgrade. The held-out release test was)Tj T* (expanded from 2,000 to 5,000 questions to cover more languages. The approval threshold for)Tj T* (held-out accuracy is unchanged at 85 percent. Results are still reviewed by two people who did)Tj T* (not train the model.)Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000015 00000 n 
+0000000054 00000 n 
+0000000113 00000 n 
+0000000162 00000 n 
+0000000294 00000 n 
+0000000364 00000 n 
+trailer
+<<
+/Size 7
+/Root 3 0 R
+/Info 1 0 R
+>>
+startxref
+964
+%%EOF
