@@ -12,8 +12,8 @@ Event types:
 from __future__ import annotations
 
 import time
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field
-from typing import Iterator
 
 from .config import Settings
 from .llm import ChatCompletion, LLMBackend

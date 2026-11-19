@@ -10,7 +10,7 @@ import threading
 import time
 from collections import defaultdict, deque
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 
 @dataclass
@@ -61,7 +61,7 @@ class DailyBudget:
     """Global spend cap in USD per UTC day, estimated from token usage."""
 
     def __init__(self, daily_usd: float, price_in_per_1m: float, price_out_per_1m: float,
-                 today=lambda: datetime.now(timezone.utc).date().isoformat()):
+                 today=lambda: datetime.now(UTC).date().isoformat()):
         self.daily_usd = daily_usd
         self.price_in = price_in_per_1m / 1_000_000
         self.price_out = price_out_per_1m / 1_000_000

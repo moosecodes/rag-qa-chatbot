@@ -7,8 +7,7 @@ from datetime import datetime
 import pytest
 
 import rag_chatbot.ingest as ingest
-from rag_chatbot.ingest import (DocumentError, chunk_pages, extract_zip, load_file,
-                                supported_files)
+from rag_chatbot.ingest import DocumentError, chunk_pages, extract_zip, load_file, supported_files
 
 from .conftest import write_docx, write_xlsx
 

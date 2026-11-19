@@ -18,10 +18,10 @@ import hashlib
 import json
 import logging
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Callable
 
 import chromadb
 from chromadb.config import Settings as ChromaSettings
@@ -97,7 +97,7 @@ def _fingerprint(settings: Settings) -> str:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 class VectorStore:
@@ -283,8 +283,9 @@ class VectorStore:
                 docs.pop(name)
             # chunks whose source isn't tracked (e.g. a manifest lost or from an old build)
             known = set(on_disk)
-            orphans = [i for i, md in zip(*self._all_ids_and_meta()) if md.get("source")
-                       not in known]
+            ids, metas = self._all_ids_and_meta()
+            orphans = [i for i, md in zip(ids, metas, strict=True)
+                       if md.get("source") not in known]
             if orphans:
                 self.collection.delete(ids=orphans)
 
@@ -374,7 +375,8 @@ class VectorStore:
         )
         return [RetrievedChunk(id_, doc, meta or {}, round(1.0 - dist, 4))
                 for id_, doc, meta, dist in zip(res["ids"][0], res["documents"][0],
-                                                res["metadatas"][0], res["distances"][0])]
+                                                res["metadatas"][0], res["distances"][0],
+                                                strict=True)]
 
     def _fetch(self, ids: list[str], qvec: list[float]) -> list[RetrievedChunk]:
         """Chunks found only by keyword search, with their cosine similarity to the query."""
@@ -382,9 +384,9 @@ class VectorStore:
         qn = sum(x * x for x in qvec) ** 0.5 or 1.0
         out = []
         for id_, doc, meta, emb in zip(res["ids"], res["documents"], res["metadatas"],
-                                       res["embeddings"]):
+                                       res["embeddings"], strict=True):
             en = sum(float(x) * float(x) for x in emb) ** 0.5 or 1.0
-            sim = sum(float(a) * b for a, b in zip(emb, qvec)) / (en * qn)
+            sim = sum(float(a) * b for a, b in zip(emb, qvec, strict=True)) / (en * qn)
             out.append(RetrievedChunk(id_, doc, meta or {}, round(sim, 4)))
         return out
 

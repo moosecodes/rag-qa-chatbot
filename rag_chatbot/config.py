@@ -100,7 +100,7 @@ class Settings:
         default_factory=lambda: int(_env("EMBED_BATCH_SIZE", "100"))
     )
 
-    def with_overrides(self, **kwargs) -> "Settings":
+    def with_overrides(self, **kwargs) -> Settings:
         return replace(self, **kwargs)
 
     def require_api_key(self) -> str:

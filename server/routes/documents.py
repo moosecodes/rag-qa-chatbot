@@ -10,14 +10,15 @@ import logging
 
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse
+from starlette.datastructures import UploadFile  # what request.form() returns
 
 from rag_chatbot.ingest import supported_files
 from rag_chatbot.library import ACCEPTED_EXTS, safe_name
 
+from ..auth import User
 from ..context import ctx, owner_workspace, workspace
 from ..settings import WebSettings
 from ..users import Workspace
-from ..auth import User
 
 log = logging.getLogger("server")
 router = APIRouter(prefix="/api/documents")
@@ -77,7 +78,7 @@ async def upload_documents(request: Request):
                                        f"'files', at most {web.max_upload_files})."},
                             status_code=400)
     try:
-        files = [f for f in form.getlist("files") if hasattr(f, "read")]
+        files = [f for f in form.getlist("files") if isinstance(f, UploadFile)]
         if not files:
             return JSONResponse({"detail": "No files were uploaded."}, status_code=400)
         uploads = [(f.filename or "document", await f.read()) for f in files]

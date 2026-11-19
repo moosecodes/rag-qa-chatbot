@@ -8,13 +8,14 @@ previous version in place.
 
 from __future__ import annotations
 
+import builtins
 import os
 import re
 import tempfile
 import unicodedata
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Callable
 
 from .ingest import SUPPORTED_EXTS, DocumentError, extract_zip, is_supported, supported_files
 from .vectorstore import EmbedProgress, VectorStore
@@ -100,7 +101,7 @@ class DocumentLibrary:
     # ------------------------------------------------------------------ write
     def add(self, filename: str, data: bytes, progress=None,
             on_file: Callable[[str], None] | None = None,
-            on_embedded: EmbedProgress | None = None) -> list[AddResult]:
+            on_embedded: EmbedProgress | None = None) -> builtins.list[AddResult]:
         """Add one uploaded file (a ZIP expands to several). Never raises for a bad file:
         problems are reported per file in the results. on_file(name) is called as each
         document starts and on_embedded(done, total) as its chunks are embedded."""
@@ -118,7 +119,7 @@ class DocumentLibrary:
                     for m, b in members]
         return [self._add_one(name, data, progress, on_file=on_file, on_embedded=on_embedded)]
 
-    def add_path(self, path: Path, progress=None) -> list[AddResult]:
+    def add_path(self, path: Path, progress=None) -> builtins.list[AddResult]:
         return self.add(path.name, path.read_bytes(), progress)
 
     def _add_one(self, name: str, data: bytes, progress, from_zip: str = "",

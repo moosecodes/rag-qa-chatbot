@@ -1,0 +1,9 @@
+line-length = 100
+target-version = "py311"
+extend-exclude = ["notebooks"]
+
+[lint]
+# pyflakes, pycodestyle, import order, bugbear, pyupgrade
+select = ["F", "E", "W", "I", "B", "UP"]
+# E402: vectorstore.py mutes chromadb telemetry logging before importing the package modules
+per-file-ignores = { "rag_chatbot/vectorstore.py" = ["E402"], "tests/*" = ["E501"] }

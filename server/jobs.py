@@ -84,7 +84,7 @@ class JobManager:
     def _run(self, job: Job, library: DocumentLibrary, uploads: list[tuple[str, bytes]],
              who: str) -> None:
         try:
-            for fp, (name, data) in zip(job.files, uploads):
+            for fp, (name, data) in zip(job.files, uploads, strict=True):
                 fp.state = "indexing"
 
                 def on_file(doc: str, fp: FileProgress = fp) -> None:

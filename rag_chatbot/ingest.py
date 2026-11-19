@@ -24,9 +24,9 @@ import shutil
 import subprocess
 import tempfile
 import zipfile
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable, Iterator
 
 import tiktoken
 from pypdf import PdfReader
@@ -154,7 +154,8 @@ def load_pdf(path: Path, keep_unheaded: bool | None = None,
     for idx, (header, body) in enumerate(parsed):
         if header is None and not keep_unheaded:
             continue
-        if header is not None and header.chapter is None and header.title.lower() not in KEEP_SECTIONS:
+        if (header is not None and header.chapter is None
+                and header.title.lower() not in KEEP_SECTIONS):
             continue
         text = clean_text(body)
         if not text:
@@ -514,7 +515,8 @@ def chunk_pages(
                 if buf and size + unit[2] + 1 > chunk_tokens:
                     emit(buf, src, sec, ch, kind)
                     # carry overlap from the tail
-                    tail, t = [], 0
+                    tail: list = []
+                    t = 0
                     for u in reversed(buf):
                         if t + u[2] + 1 > chunk_overlap:
                             break

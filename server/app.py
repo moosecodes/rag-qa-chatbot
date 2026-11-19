@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import logging
 import mimetypes
+from collections.abc import Callable
 from contextlib import asynccontextmanager
-from typing import Callable
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request

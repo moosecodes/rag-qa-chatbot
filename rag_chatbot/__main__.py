@@ -93,7 +93,8 @@ def cmd_list(_args):
     if not docs:
         print("No documents. Add some with: python -m rag_chatbot add FILE")
     for d in docs:
-        detail = f"ERROR {d['error']}" if d["error"] else f"{d['pages']} pages, {d['chunks']} chunks"
+        detail = (f"ERROR {d['error']}" if d["error"]
+                  else f"{d['pages']} pages, {d['chunks']} chunks")
         print(f"  {d['name']}  ({detail})")
 
 

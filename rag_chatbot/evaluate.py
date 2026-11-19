@@ -18,8 +18,9 @@ import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
-from .chat import RAGChatbot
+from .chat import ChatResult, RAGChatbot
 from .config import PROJECT_ROOT, Settings
 from .llm import LLMBackend
 from .prompts import JUDGE_PROMPT
@@ -80,7 +81,7 @@ def threshold_calibration(store: VectorStore, golden: dict) -> dict:
     return {
         "in_domain_top1": {"min": lo_in, "median": statistics.median(ind.values()),
                            "max": max(ind.values()),
-                           "weakest": min(ind, key=ind.get)},
+                           "weakest": min(ind, key=lambda q: ind[q])},
         "out_of_domain_top1": {"min": min(ood.values()),
                                "median": statistics.median(ood.values()), "max": hi_ood},
         "out_of_domain_scores": ood,
@@ -132,11 +133,13 @@ def end_to_end(bot: RAGChatbot, golden: dict, use_judge: bool, progress=print) -
     convo_rows = []
     for conv in golden.get("conversations", []):
         history: list[dict] = []
-        res = None
+        last: ChatResult | None = None
         for turn in conv["turns"]:
-            res = bot.ask(turn, history)
+            last = bot.ask(turn, history)
             history += [{"role": "user", "content": turn},
-                        {"role": "assistant", "content": res.answer}]
+                        {"role": "assistant", "content": last.answer}]
+        assert last is not None, f"conversation {conv['id']} has no turns"
+        res = last
         pages = {p for s in res.sources for p in _expand(s.pages)}
         hit = bool(pages & set(conv["expected_pages_last_turn"]))
         convo_rows.append({"id": conv["id"], "standalone_question": res.standalone_question,
@@ -144,7 +147,8 @@ def end_to_end(bot: RAGChatbot, golden: dict, use_judge: bool, progress=print) -
         progress(f"  [chat] {conv['id']:<31} condensed='{res.standalone_question}' hit={hit}")
 
     def avg(key):
-        vals = [r["judge"][key] for r in rows if isinstance(r.get("judge", {}).get(key), (int, float))]
+        vals = [r["judge"][key] for r in rows
+                if isinstance(r.get("judge", {}).get(key), (int, float))]
         return round(sum(vals) / len(vals), 2) if vals else None
 
     answered = [r for r in rows if not r["refused"]]
@@ -252,7 +256,7 @@ def run(bot: RAGChatbot, *, use_judge: bool = True, sweep: bool = False,
     progress("\n== End-to-end ==")
     e2e = end_to_end(bot, golden, use_judge, progress)
 
-    report = {
+    report: dict[str, Any] = {
         "timestamp": datetime.now().isoformat(timespec="seconds"),
         "settings": {"chat_model": s.chat_model, "judge_model": s.judge_model,
                      "retrieval": s.retrieval,

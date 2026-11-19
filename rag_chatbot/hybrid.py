@@ -15,7 +15,7 @@ import json
 import math
 import re
 from collections import Counter
-from typing import Iterable
+from collections.abc import Iterable
 
 from .llm import ChatCompletion, LLMBackend
 
@@ -91,7 +91,8 @@ Question: {question}
 Passages:
 {passages}
 
-Return JSON: {{"scores": [{{"n": <passage number>, "score": <0-10>}}, ...]}} covering every passage."""
+Return JSON: {{"scores": [{{"n": <passage number>, "score": <0-10>}}, ...]}} \
+covering every passage."""
 
 
 def llm_rerank(llm: LLMBackend, question: str, passages: list[str], model: str | None = None,

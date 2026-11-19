@@ -7,8 +7,9 @@ fake with the same two methods (`embed`, `chat`).
 from __future__ import annotations
 
 import time
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from typing import Iterator, Protocol, Sequence
+from typing import Protocol
 
 import openai
 
@@ -36,7 +37,7 @@ class LLMBackend(Protocol):
 
     def chat_stream(
         self, messages: list[dict], *, temperature: float = 0.0
-    ) -> Iterator["str | ChatCompletion"]:
+    ) -> Iterator[str | ChatCompletion]:
         """Yield text deltas, then one final ChatCompletion carrying token usage."""
         ...
 
@@ -73,7 +74,7 @@ class LLMClient:
         for i in range(0, len(texts), bs):
             batch = list(texts[i : i + bs])
             resp = self._with_retry(
-                lambda: self._client.embeddings.create(
+                lambda batch=batch: self._client.embeddings.create(
                     model=self.settings.embedding_model, input=batch
                 )
             )
@@ -98,7 +99,7 @@ class LLMClient:
         resp = self._with_retry(
             lambda: self._client.chat.completions.create(
                 model=model or self.settings.chat_model,
-                messages=messages,
+                messages=messages,  # type: ignore[arg-type]  # plain role/content dicts
                 **kwargs,
             )
         )
@@ -113,8 +114,10 @@ class LLMClient:
         self, messages: list[dict], *, temperature: float = 0.0
     ) -> Iterator[str | ChatCompletion]:
         # Retries cover opening the stream only; a failure mid-answer propagates.
+        # The SDK's overloads can't be matched through **kwargs plus stream=True; the call
+        # itself is covered by tests/test_config.py.
         stream = self._with_retry(
-            lambda: self._client.chat.completions.create(
+            lambda: self._client.chat.completions.create(  # type: ignore[call-overload]
                 model=self.settings.chat_model,
                 messages=messages,
                 **self._generation_kwargs(temperature),

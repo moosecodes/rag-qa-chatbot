@@ -70,7 +70,7 @@ class TestChunking:
         chunks = chunk_pages([_page(paras, "1")], chunk_tokens=100, chunk_overlap=25, min_tokens=5)
         assert len(chunks) > 3
         assert all(count_tokens(c.text) <= 100 for c in chunks)
-        for a, b in zip(chunks, chunks[1:]):
+        for a, b in zip(chunks, chunks[1:], strict=False):
             assert a.text.split("\n")[-1] in b.text  # tail of previous carried over
 
     def test_drops_tiny_chunks(self):

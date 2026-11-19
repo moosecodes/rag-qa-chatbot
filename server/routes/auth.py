@@ -12,8 +12,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 
 from .. import auth
 from ..auth import SESSION_COOKIE, STATE_COOKIE, AuthError, User
-from ..context import (client_key, cookie_secure, ctx, demo_available, public_base,
-                       require_user)
+from ..context import client_key, cookie_secure, ctx, demo_available, public_base, require_user
 
 log = logging.getLogger("server")
 router = APIRouter(prefix="/api")

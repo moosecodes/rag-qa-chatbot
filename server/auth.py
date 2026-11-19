@@ -89,7 +89,7 @@ class User:
         return {**d, "demo": True} if self.demo else d
 
     @classmethod
-    def from_session(cls, data: dict | None) -> "User | None":
+    def from_session(cls, data: dict | None) -> User | None:
         if not data or not isinstance(data.get("sub"), str):
             return None
         if data.get("demo") is True:
@@ -99,7 +99,7 @@ class User:
         return cls(data["sub"], str(data["email"]), str(data.get("name", "")))
 
     @classmethod
-    def guest(cls) -> "User":
+    def guest(cls) -> User:
         return cls(f"guest:{secrets.token_urlsafe(12)}", "", "Demo guest", demo=True)
 
 
