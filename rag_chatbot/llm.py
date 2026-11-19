@@ -80,17 +80,25 @@ class LLMClient:
             out.extend(d.embedding for d in sorted(resp.data, key=lambda d: d.index))
         return out
 
+    def _generation_kwargs(self, temperature: float) -> dict:
+        # max_completion_tokens (not the older max_tokens) is what current models accept.
+        kwargs: dict = {"temperature": temperature,
+                        "max_completion_tokens": self.settings.max_output_tokens}
+        if self.settings.reasoning_effort not in ("", "off"):
+            kwargs["reasoning_effort"] = self.settings.reasoning_effort
+        return kwargs
+
     def chat(
         self, messages: list[dict], *, temperature: float = 0.0, json_mode: bool = False,
         model: str | None = None,
     ) -> ChatCompletion:
-        kwargs = {"response_format": {"type": "json_object"}} if json_mode else {}
+        kwargs = self._generation_kwargs(temperature)
+        if json_mode:
+            kwargs["response_format"] = {"type": "json_object"}
         resp = self._with_retry(
             lambda: self._client.chat.completions.create(
                 model=model or self.settings.chat_model,
                 messages=messages,
-                temperature=temperature,
-                max_tokens=self.settings.max_output_tokens,
                 **kwargs,
             )
         )
@@ -109,8 +117,7 @@ class LLMClient:
             lambda: self._client.chat.completions.create(
                 model=self.settings.chat_model,
                 messages=messages,
-                temperature=temperature,
-                max_tokens=self.settings.max_output_tokens,
+                **self._generation_kwargs(temperature),
                 stream=True,
                 stream_options={"include_usage": True},
             )

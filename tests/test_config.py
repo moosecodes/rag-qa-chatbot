@@ -36,3 +36,34 @@ def test_cli_exits_cleanly_without_key(clean_env, capsys):
         main(["ask", "hello"])
     assert exc.value.code == 1
     assert "No API key" in capsys.readouterr().err
+
+
+def _captured_kwargs(settings, **overrides):
+    """The keyword arguments LLMClient sends to chat.completions.create."""
+    from rag_chatbot.llm import LLMClient
+    calls = []
+
+    class _Completions:
+        def create(self, **kw):
+            calls.append(kw)
+            from types import SimpleNamespace as NS
+            return NS(choices=[NS(message=NS(content="ok"))],
+                      usage=NS(prompt_tokens=1, completion_tokens=1))
+
+    s = settings.with_overrides(api_key="sk-test", **overrides)
+    client = LLMClient(s)
+    client._client = type("C", (), {"chat": type("Ch", (), {"completions": _Completions()})()})()
+    client.chat([{"role": "user", "content": "hi"}], json_mode=True)
+    return calls[0]
+
+
+def test_chat_sends_current_parameter_names(settings):
+    kw = _captured_kwargs(settings, chat_model="gpt-6-luna", reasoning_effort="none",
+                          max_output_tokens=321)
+    assert kw["model"] == "gpt-6-luna" and kw["reasoning_effort"] == "none"
+    assert kw["max_completion_tokens"] == 321 and "max_tokens" not in kw
+    assert kw["temperature"] == 0.0 and kw["response_format"] == {"type": "json_object"}
+
+
+def test_reasoning_effort_off_omits_the_parameter(settings):
+    assert "reasoning_effort" not in _captured_kwargs(settings, reasoning_effort="off")

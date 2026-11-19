@@ -126,7 +126,7 @@ PDF / Word / Excel ─► extract text + location (page, heading, row) ─► ch
 
 question ─► condense follow-up using chat history ─► top-k search ─► similarity ≥ threshold?
               no  ─► "I don't know" (no LLM call)
-              yes ─► gpt-4o-mini with numbered sources ─► answer with [n] citations
+              yes ─► gpt-6-luna with numbered sources ─► answer with [n] citations
 ```
 
 | Module | Responsibility |
@@ -150,7 +150,8 @@ question ─► condense follow-up using chat history ─► top-k search ─►
 The golden set targets the book *Introducing Microsoft Power BI*, so `eval` indexes that PDF
 into its own `eval-benchmark` collection (`--docs DIR`, default `powerbi_docs/`, or set
 `EVAL_DOCS_DIR`) and never touches your uploaded documents. Results on 18 labeled questions + 6
-out-of-scope questions (gpt-4o-mini, text-embedding-3-small, 400/60 chunks, k=5):
+out-of-scope questions (measured with gpt-4o-mini, the chat model before gpt-6-luna;
+text-embedding-3-small, 400/60 chunks, k=5):
 
 | Metric | Result |
 |---|---|
@@ -165,7 +166,7 @@ and 18 questions is a small set, so treat the scores as indicative.
 ### Retrieval modes: measured, and not switched on
 
 `RETRIEVAL` can be `dense` (the default), `hybrid` (BM25 keyword search fused with embeddings
-by reciprocal rank fusion) or `hybrid_rerank` (hybrid, then gpt-4o-mini reorders the top 12).
+by reciprocal rank fusion) or `hybrid_rerank` (hybrid, then the chat model reorders the top 12).
 `python -m rag_chatbot eval --compare-retrieval` runs all three on the same index and questions:
 
 | Mode | hit@5 | hit@1 | MRR | Latency / question | Extra tokens / question |

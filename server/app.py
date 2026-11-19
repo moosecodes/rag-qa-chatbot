@@ -61,10 +61,10 @@ class WebSettings:
     rate_per_minute: int = field(default_factory=lambda: _env_int("RATE_LIMIT_PER_MINUTE", 6))
     rate_per_day: int = field(default_factory=lambda: _env_int("RATE_LIMIT_PER_DAY", 60))
     daily_budget_usd: float = field(default_factory=lambda: _env_float("DAILY_BUDGET_USD", 1.0))
-    # USD per 1M tokens for CHAT_MODEL; defaults are gpt-4o-mini list prices - verify yours.
-    price_in_per_1m: float = field(default_factory=lambda: _env_float("PRICE_INPUT_PER_1M", 0.15))
+    # USD per 1M tokens for CHAT_MODEL; defaults are gpt-6-luna list prices - verify yours.
+    price_in_per_1m: float = field(default_factory=lambda: _env_float("PRICE_INPUT_PER_1M", 0.10))
     price_out_per_1m: float = field(
-        default_factory=lambda: _env_float("PRICE_OUTPUT_PER_1M", 0.60))
+        default_factory=lambda: _env_float("PRICE_OUTPUT_PER_1M", 0.50))
     max_question_chars: int = field(default_factory=lambda: _env_int("MAX_QUESTION_CHARS", 500))
     trust_proxy_headers: bool = field(
         default_factory=lambda: os.environ.get("TRUST_PROXY_HEADERS", "").lower() in

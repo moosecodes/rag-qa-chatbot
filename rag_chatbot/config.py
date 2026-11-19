@@ -36,10 +36,10 @@ class Settings:
     # --- API ---
     api_key: str | None = field(default_factory=_resolve_api_key)
     base_url: str | None = field(default_factory=_resolve_base_url)
-    chat_model: str = field(default_factory=lambda: _env("CHAT_MODEL", "gpt-4o-mini"))
+    chat_model: str = field(default_factory=lambda: _env("CHAT_MODEL", "gpt-6-luna"))
     # Grader for `eval`. Defaults to chat_model; a stronger model avoids self-grading bias.
     judge_model: str = field(
-        default_factory=lambda: _env("JUDGE_MODEL") or _env("CHAT_MODEL", "gpt-4o-mini")
+        default_factory=lambda: _env("JUDGE_MODEL") or _env("CHAT_MODEL", "gpt-6-luna")
     )
     embedding_model: str = field(
         default_factory=lambda: _env("EMBEDDING_MODEL", "text-embedding-3-small")
@@ -83,6 +83,12 @@ class Settings:
 
     # --- Generation ---
     temperature: float = field(default_factory=lambda: float(_env("TEMPERATURE", "0")))
+    # Sent as `reasoning_effort` on every chat call. "none" turns reasoning off, which keeps
+    # gpt-6-luna fast and lets it accept temperature=0. "off" omits the parameter, for models
+    # that don't take it (e.g. gpt-4o-mini); with "low" or higher, set TEMPERATURE=1.
+    reasoning_effort: str = field(
+        default_factory=lambda: _env("REASONING_EFFORT", "none").strip().lower()
+    )
     # Hard cap on answer length (cost control for the public web app).
     max_output_tokens: int = field(
         default_factory=lambda: int(_env("MAX_OUTPUT_TOKENS", "700"))
