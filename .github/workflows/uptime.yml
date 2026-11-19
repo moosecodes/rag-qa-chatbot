@@ -1,0 +1,46 @@
+name: Uptime
+
+# Checks the live site every 15 minutes. A failed run emails whoever last changed this
+# schedule (GitHub's notification for scheduled workflows), so an outage, a broken demo or a
+# certificate close to expiry gets noticed. GitHub pauses schedules in repositories with no
+# activity for 60 days; re-enable it from the Actions tab if that happens.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SITE: https://rag-chatbot.moosecodes.net
+    steps:
+      - name: Health
+        run: |
+          for i in 1 2 3; do  # ride out a single blip or a deploy restart
+            if body=$(curl -fsS --max-time 10 "$SITE/api/health"); then echo "$body"; exit 0; fi
+            sleep 20
+          done
+          echo "::error::$SITE/api/health is failing"; exit 1
+
+      - name: UI is served
+        run: curl -fsS --max-time 10 "$SITE/" | grep -q '<div id="root">'
+
+      - name: Demo is available
+        run: |
+          curl -fsS --max-time 30 "$SITE/api/demo" | python3 -c '
+          import json, sys
+          if not json.load(sys.stdin).get("available"):
+              sys.exit("::error::the demo library is empty or switched off")'
+
+      - name: TLS certificate has 14+ days left
+        run: |
+          end=$(echo | openssl s_client -servername "${SITE#https://}" -connect "${SITE#https://}:443" 2>/dev/null \
+                | openssl x509 -noout -enddate | cut -d= -f2)
+          days=$(( ( $(date -d "$end" +%s) - $(date +%s) ) / 86400 ))
+          echo "certificate expires $end ($days days)"
+          [ "$days" -ge 14 ] || { echo "::error::TLS certificate expires in $days days"; exit 1; }

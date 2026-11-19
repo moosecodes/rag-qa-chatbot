@@ -13,7 +13,8 @@ router = APIRouter(prefix="/api")
 
 @router.get("/health")
 def health():
-    return {"status": "ok"}
+    """Public. The version lets a deploy check that the new build is the one serving."""
+    return {"status": "ok", "version": __version__}
 
 
 @router.get("/info")

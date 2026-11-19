@@ -107,7 +107,8 @@ def _docx(tmp_path, text="The Personal Gateway connects local data to the cloud.
 def test_health_is_public_everything_else_needs_sign_in(make_client):
     client, llm, _ = make_client()
     with client:
-        assert client.get("/api/health").json() == {"status": "ok"}
+        from rag_chatbot import __version__
+        assert client.get("/api/health").json() == {"status": "ok", "version": __version__}
         for method, path in (("get", "/api/me"), ("get", "/api/info"),
                              ("get", "/api/documents"), ("delete", "/api/documents/a.pdf")):
             r = getattr(client, method)(path)

@@ -240,6 +240,27 @@ rate limit, so it must only be reachable through a reverse proxy that overwrites
 proxy runs in a Docker network. [`deploy/Caddyfile.rag-chatbot.snippet`](deploy/Caddyfile.rag-chatbot.snippet)
 is a Caddy site block with HTTPS and unbuffered streaming.
 
+### Releases deploy themselves
+
+Pushing a version tag deploys it ([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)):
+the full CI suite runs first, then the job connects over SSH (pinned host key), checks out
+that tag on the server, rebuilds with Docker Compose, and waits until `/api/health` reports the
+new version. It can also be re-run for an existing tag from the Actions tab.
+
+```bash
+# bump __version__ in rag_chatbot/__init__.py, commit, then:
+git tag -a v0.4.0 -m "v0.4.0: ..." && git push origin main v0.4.0
+```
+
+It needs four secrets in a `production` environment: `DEPLOY_HOST`, `DEPLOY_USER`,
+`DEPLOY_SSH_KEY` (a key used only for deploys) and `DEPLOY_KNOWN_HOSTS` (the output of
+`ssh-keyscan <host>`), and the deploy user must be able to run `docker compose` without a
+password.
+
+[`.github/workflows/uptime.yml`](.github/workflows/uptime.yml) checks the live site every 15
+minutes: health, the UI, the demo library, and that the TLS certificate has two weeks or more
+left. A failure emails the repository owner.
+
 Run a single container: rate limits and the daily budget live in memory and reset on
 restart. **Also set a monthly budget on your OpenAI project.**
 
@@ -269,6 +290,7 @@ See [`docs/REVIEW_v0.0.1.md`](docs/REVIEW_v0.0.1.md) for the full baseline revie
 - [x] Web app (FastAPI + React) with streaming answers
 - [x] Hybrid BM25 + dense retrieval and an LLM reranker (measured; off by default, see Evaluation)
 - [x] A second, multi-document benchmark (four papers) to re-test hybrid retrieval
+- [x] Deploy on version tags, with uptime and certificate monitoring
 - [ ] Persistent rate-limit and budget store (Redis) for multi-instance deploys
 - [x] Upload your own documents (PDF, Word, Excel, ZIP)
 - [ ] OCR for scanned PDFs

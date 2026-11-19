@@ -1,0 +1,79 @@
+name: Deploy
+
+# Push a version tag (git tag -a v0.4.0 -m ... && git push origin v0.4.0) to deploy it.
+# The full CI suite runs first; the droplet is only touched if it passes.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Tag to deploy (e.g. v0.4.0)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false # never interrupt a deploy halfway
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Deploy to production
+    needs: ci
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://rag-chatbot.moosecodes.net
+    env:
+      TAG: ${{ inputs.ref || github.ref_name }}
+      APP_DIR: /opt/rag-qa-chatbot
+      PUBLIC_URL: https://rag-chatbot.moosecodes.net
+    steps:
+      - name: Check the tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::'$TAG' is not a vX.Y.Z tag"; exit 1; }
+
+      - name: Set up SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          # pinned host key: the job refuses to talk to anything else
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Check out the tag and rebuild
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "$DEPLOY_USER@$DEPLOY_HOST" bash -s -- "$TAG" "$APP_DIR" <<'REMOTE'
+          set -euo pipefail
+          tag="$1"; cd "$2"
+          git fetch --prune --tags origin
+          git checkout -B main "refs/tags/$tag"   # main = the tag, so a later `git pull` still works
+          git log --oneline -1
+          docker compose up -d --build
+          docker image prune -f >/dev/null
+          REMOTE
+
+      - name: Wait until the new version is serving
+        run: |
+          want="${TAG#v}"
+          for i in $(seq 1 36); do
+            got=$(curl -fsS --max-time 5 "$PUBLIC_URL/api/health" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("version",""))' || true)
+            if [ "$got" = "$want" ]; then echo "Serving $got"; exit 0; fi
+            echo "waiting ($i): serving '${got:-nothing}', want $want"; sleep 5
+          done
+          echo "::error::$PUBLIC_URL never reported version $want"; exit 1
+
+      - name: Clean up the key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
