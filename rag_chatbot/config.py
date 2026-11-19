@@ -71,10 +71,10 @@ class Settings:
         default_factory=lambda: float(_env("MIN_SIMILARITY", "0.30"))
     )
 
-    # "dense" (embeddings only), "hybrid" (BM25 keywords + embeddings, fused) or
+    # "hybrid" (the default: BM25 keywords + embeddings, fused), "dense" (embeddings only) or
     # "hybrid_rerank" (hybrid, then the chat model reorders the candidates).
     # Compare them with `python -m rag_chatbot eval --compare-retrieval`.
-    retrieval: str = field(default_factory=lambda: _env("RETRIEVAL", "dense").lower())
+    retrieval: str = field(default_factory=lambda: _env("RETRIEVAL", "hybrid").lower())
     # Candidates gathered from each retriever before fusion / reranking.
     hybrid_pool: int = field(default_factory=lambda: int(_env("HYBRID_POOL", "20")))
     rerank_candidates: int = field(

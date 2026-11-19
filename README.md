@@ -23,7 +23,7 @@ caps and a global daily spend cap.
 
 **Measured** on two benchmarks, graded by a stronger model than the one answering: a
 407-page book (retrieval hit@5 100%, 6/6 out-of-scope questions refused, faithfulness
-4.94/5) and four research papers (hit@5 95–100%, faithfulness 4.95/5). See
+5.0/5) and four research papers (hit@5 100%, faithfulness 4.95/5). See
 [Evaluation](#evaluation).
 
 The project started as a Johns Hopkins *Generative AI for Practitioners* notebook (tag
@@ -152,7 +152,7 @@ redirects back through the dev server). For a production-style run, `npm run bui
 PDF / Word / Excel ─► extract text + location (page, heading, row) ─► chunk ─► embed ─► Chroma
 (.doc/.xls via LibreOffice, ZIPs unpacked)   (~400 tok, 60 overlap, per document)   (cosine)
 
-question ─► condense follow-up using chat history ─► top-k search ─► similarity ≥ threshold?
+question ─► condense follow-up ─► hybrid search (BM25 + embeddings, top-k) ─► similarity ≥ threshold?
               no  ─► "I don't know" (no LLM call)
               yes ─► gpt-6-luna with numbered sources ─► answer with [n] citations
 ```
@@ -191,24 +191,26 @@ JUDGE_MODEL=gpt-6-sol python -m rag_chatbot eval --set papers       # the four d
 |---|---|---|
 | Corpus | 1 book (2016), 407 pages | 4 open-access papers ([demo library](#the-demo-library)), 100 pages |
 | Questions | 18 in-scope, 6 out-of-scope, 1 follow-up | 20 in-scope (5 per paper, each names its document), 6 out-of-scope, 1 follow-up |
-| Retrieval hit@5 / hit@1 / MRR | 100% / 83% / 0.89 | 95% / 75% / 0.81 |
+| Retrieval hit@5 / hit@1 / MRR | 100% / 83% / 0.90 | 100% / 85% / 0.91 |
 | In-scope answered / out-of-scope refused | 18/18 / 6/6 | 20/20 / 5/6 * |
-| Judge: faithfulness / correctness / citations (1–5) | 4.94 / 4.39 / 4.94 | 4.95 / 4.50 / 4.95 |
-| Mean latency | 1.6 s | 1.5 s |
+| Judge: faithfulness / correctness / citations (1–5) | 5.00 / 4.50 / 4.94 | 4.95 / 4.60 / 4.95 |
+| Mean latency | 1.5 s | 2.2 s |
 
-Measured 2026-11-18 with dense retrieval (the default), text-embedding-3-small, 400/60-token
+Measured 2026-11-18 with hybrid retrieval (the default), text-embedding-3-small, 400/60-token
 chunks, k=5. In the papers set a hit only counts if the chunk comes from the expected paper,
 so page 5 of the wrong paper is a miss. \* The unrefused question was "How do I fine-tune a
 large language model on my company's data?": the answer said the documents don't cover it and
 pointed to related passages, which the strict metric counts as answered. The old self-graded
 scores (gpt-4o-mini judging itself) were higher on correctness (4.89); the outside judge is
-stricter, so these are the more honest numbers. With 18–20 questions, one question is about
+stricter, so these are the more honest numbers. Latency is mostly the chat model's response
+time and varies between runs; retrieval itself takes about 0.25 s in every mode. With 18–20 questions, one question is about
 5 points, so treat small differences as noise.
 
 ### Retrieval modes
 
-`RETRIEVAL` can be `dense` (the default), `hybrid` (BM25 keyword search fused with embeddings
-by reciprocal rank fusion) or `hybrid_rerank` (hybrid, then the chat model reorders the top 12).
+`RETRIEVAL` can be `hybrid` (the default: BM25 keyword search fused with embeddings by
+reciprocal rank fusion), `dense` (embeddings only) or `hybrid_rerank` (hybrid, then the chat
+model reorders the top 12).
 `eval --compare-retrieval` runs all three on the same index and questions:
 
 | Mode | Power BI MRR | Papers hit@5 | Papers MRR | Latency / question | Extra tokens / question |
@@ -222,8 +224,10 @@ modes differ by noise. On four papers that share vocabulary (models, evaluation,
 keywords matter: dense missed the passage for "Which metrics are most widely used to evaluate
 misinformation detection?" (it names precision, recall and F1), and hybrid found it. End to
 end with hybrid, the papers set reached 100% hit@5 and judged correctness rose from 4.50 to
-4.60, at no extra cost or latency. The reranker ranks best on the papers but worst on the book,
-and adds about 2.5 s and ~$0.0003 per question, so it stays opt-in.
+4.60 (the book: 4.39 to 4.50), at no extra cost or latency. Hybrid is better or equal on both
+sets, so it is the default; `dense` was the default until v0.4.0. The reranker ranks best on
+the papers but worst on the book, and adds about 2.5 s and ~$0.0003 per question, so it stays
+opt-in.
 
 ## Deploy (Docker behind a reverse proxy)
 
@@ -290,7 +294,7 @@ See [`docs/REVIEW_v0.0.1.md`](docs/REVIEW_v0.0.1.md) for the full baseline revie
 ## Roadmap
 
 - [x] Web app (FastAPI + React) with streaming answers
-- [x] Hybrid BM25 + dense retrieval and an LLM reranker (measured; off by default, see Evaluation)
+- [x] Hybrid BM25 + dense retrieval (the default since v0.4.0) and an LLM reranker (opt-in, see Evaluation)
 - [x] A second, multi-document benchmark (four papers) to re-test hybrid retrieval
 - [x] Deploy on version tags, with uptime and certificate monitoring
 - [ ] Persistent rate-limit and budget store (Redis) for multi-instance deploys
