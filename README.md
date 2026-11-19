@@ -139,7 +139,9 @@ question ─► condense follow-up using chat history ─► top-k search ─►
 | `rag_chatbot/chat.py` | `RAGChatbot.ask_stream()` → `meta` / `token` / `done` events (`ask()` collects them) |
 | `rag_chatbot/evaluate.py` | Retrieval, refusal, LLM-judge, and chunk-sweep evaluation |
 | `eval/golden_set.json` | 18 labeled questions, 6 out-of-scope questions, 1 multi-turn conversation |
-| `server/app.py` | FastAPI: Google sign-in (`/api/auth/*`, `/api/me`), `POST /api/chat` (SSE stream), `/api/documents` (the user's own library), `/api/info`, `/api/health`, serves the UI |
+| `server/app.py` | Wires the FastAPI app: middleware (Origin check, security headers), routers, the built UI |
+| `server/routes/` | One router per area: `auth.py` (Google sign-in, demo, `/api/me`), `documents.py` (the user's own library), `chat.py` (`POST /api/chat`, SSE stream), `meta.py` (`/api/info`, `/api/health`) |
+| `server/context.py`, `settings.py` | Shared limiters, signers and identity helpers; web settings from env |
 | `server/auth.py` | Google OpenID Connect (authorization code + PKCE) and signed session cookies |
 | `server/users.py` | Per-user workspaces: private document folder + Chroma collection per account |
 | `server/limits.py` | Per-IP sliding-window rate limiter and a daily USD budget |
