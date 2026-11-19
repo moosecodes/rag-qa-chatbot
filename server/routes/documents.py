@@ -1,12 +1,14 @@
 """The signed-in user's own document library: list, upload, open the original, remove.
-Demo guests can list and open the shared demo library, but not change it."""
+Demo guests can list and open the shared demo library, but not change it.
+
+Uploads are indexed in the background (server/jobs.py): POST returns 202 with a job, and
+GET /api/documents/jobs/{id} reports progress until the per-file results are in."""
 
 from __future__ import annotations
 
 import logging
 
 from fastapi import APIRouter, Request
-from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 
 from rag_chatbot.ingest import supported_files
@@ -15,6 +17,7 @@ from rag_chatbot.library import ACCEPTED_EXTS, safe_name
 from ..context import ctx, owner_workspace, workspace
 from ..settings import WebSettings
 from ..users import Workspace
+from ..auth import User
 
 log = logging.getLogger("server")
 router = APIRouter(prefix="/api/documents")
@@ -29,9 +32,11 @@ MEDIA_TYPES = {
 }
 
 
-def library_state(web: WebSettings, ws: Workspace, read_only: bool = False) -> dict:
+def library_state(request: Request, user: User, ws: Workspace) -> dict:
+    c = ctx(request)
+    web: WebSettings = c.web
     return {
-        "read_only": read_only,
+        "read_only": user.demo,
         "documents": ws.library.list(),
         "chunks": ws.bot.store.count(),
         "accepted": sorted(ACCEPTED_EXTS),
@@ -40,13 +45,15 @@ def library_state(web: WebSettings, ws: Workspace, read_only: bool = False) -> d
         "max_user_mb": web.max_user_mb,
         "used_bytes": ws.library.used_bytes(),
         "sync_error": ws.sync_error,
+        # uploads still being indexed, so a reopened panel can keep showing progress
+        "jobs": [] if user.demo else [j.to_dict() for j in c.jobs.active(user.id)],
     }
 
 
 @router.get("")
 def list_documents(request: Request):
     user, ws = workspace(request)
-    return library_state(ctx(request).web, ws, read_only=user.demo)
+    return library_state(request, user, ws)
 
 
 @router.post("")
@@ -73,15 +80,25 @@ async def upload_documents(request: Request):
         files = [f for f in form.getlist("files") if hasattr(f, "read")]
         if not files:
             return JSONResponse({"detail": "No files were uploaded."}, status_code=400)
-        results = []
-        for f in files:
-            data = await f.read()
-            for r in await run_in_threadpool(ws.library.add, f.filename or "document", data):
-                results.append(r.to_dict())
-                log.info("upload by %s: %s %s %s", user.email, r.name, r.status, r.message)
+        uploads = [(f.filename or "document", await f.read()) for f in files]
     finally:
         await form.close()
-    return {"results": results, **library_state(web, ws)}
+    job = ctx(request).jobs.submit(user.id, ws.library, uploads, who=user.email)
+    if job is None:
+        return JSONResponse({"detail": "Your earlier uploads are still being indexed. Try "
+                                       "again when they finish."}, status_code=429)
+    return JSONResponse({"job": job.to_dict(), **library_state(request, user, ws)},
+                        status_code=202)
+
+
+@router.get("/jobs/{job_id}")
+def upload_job(job_id: str, request: Request):
+    """Progress of an upload, then its per-file results (only for whoever started it)."""
+    user, _ = owner_workspace(request)
+    job = ctx(request).jobs.get(job_id, user.id)
+    if job is None:
+        return JSONResponse({"detail": "No such upload."}, status_code=404)
+    return job.to_dict()
 
 
 @router.get("/{name}/file")
@@ -106,4 +123,4 @@ def delete_document(name: str, request: Request):
     if not ws.library.remove(name):
         return JSONResponse({"detail": "No such document."}, status_code=404)
     log.info("deleted by %s: %s", user.email, name)
-    return library_state(ctx(request).web, ws)
+    return library_state(request, user, ws)

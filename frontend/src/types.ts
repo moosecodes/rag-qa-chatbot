@@ -85,6 +85,23 @@ export interface LibraryState {
   max_user_mb: number; // per user (0 = unlimited)
   used_bytes: number;
   sync_error: string;
+  jobs: UploadJob[]; // uploads still being indexed
+}
+
+/** One uploaded file's indexing progress (a ZIP is one entry; `current` is the member). */
+export interface JobFile {
+  name: string;
+  state: "queued" | "indexing" | "done";
+  current: string;
+  done: number; // chunks embedded so far
+  total: number; // chunks in `current` (0 while it is being read)
+}
+
+export interface UploadJob {
+  id: string;
+  state: "running" | "done";
+  files: JobFile[];
+  results: UploadResult[];
 }
 
 export interface UploadResult {

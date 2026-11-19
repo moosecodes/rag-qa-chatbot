@@ -230,6 +230,14 @@ button:disabled { cursor: not-allowed; }
 .dropzone .status { justify-content: center; }
 .dropzone-hint { margin-top: 6px !important; font-size: 12.5px; color: var(--faint); }
 
+.jobs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+.job-row { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 5px; min-width: 0; }
+.job-row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.job-row .muted { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.job-bar { position: relative; height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.job-bar span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--accent); transition: width .3s ease; }
+.job-bar.is-indeterminate span { width: 35%; animation: job-slide 1.2s ease-in-out infinite; }
+@keyframes job-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 .results { list-style: none; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
 .results li { overflow-wrap: anywhere; }
 .results li.is-error strong { color: var(--danger); }

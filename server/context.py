@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from fastapi import HTTPException, Request
 
 from .auth import SESSION_COOKIE, Signer, User
+from .jobs import JobManager
 from .limits import DailyBudget, RateLimiter
 from .settings import WebSettings
 from .users import UserRegistry, Workspace
@@ -26,6 +27,7 @@ class AppContext:
     demo_limiter: RateLimiter = field(init=False)  # guests are anonymous: per IP
     login_limiter: RateLimiter = field(init=False)
     budget: DailyBudget = field(init=False)
+    jobs: JobManager = field(init=False)  # background indexing of uploads
 
     def __post_init__(self) -> None:
         web = self.web
@@ -33,6 +35,7 @@ class AppContext:
         self.demo_limiter = RateLimiter(web.demo_rate_per_minute, web.demo_rate_per_day)
         self.login_limiter = RateLimiter(web.login_per_minute, 0)
         self.budget = DailyBudget(web.daily_budget_usd, web.price_in_per_1m, web.price_out_per_1m)
+        self.jobs = JobManager()
         if not web.session_secret:
             log.warning("SESSION_SECRET not set: using a random one, so restarts sign everyone out")
         elif len(web.session_secret) < 32:

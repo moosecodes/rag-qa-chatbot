@@ -1,5 +1,5 @@
 import { SSEParser } from "./sse";
-import type { AppInfo, ChatEvent, ChatMessage, LibraryState, UploadResult, UserInfo } from "./types";
+import type { AppInfo, ChatEvent, ChatMessage, LibraryState, UploadJob, UserInfo } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -76,10 +76,17 @@ export async function fetchLibrary(): Promise<LibraryState> {
   return res.json();
 }
 
-export async function uploadDocuments(files: File[]): Promise<LibraryState & { results: UploadResult[] }> {
+/** Sends the files; indexing continues in the background (follow it with fetchJob). */
+export async function uploadDocuments(files: File[]): Promise<LibraryState & { job: UploadJob }> {
   const form = new FormData();
   for (const f of files) form.append("files", f, f.name);
   const res = await fetch("/api/documents", { method: "POST", body: form });
+  if (!res.ok) throw await failed(res);
+  return res.json();
+}
+
+export async function fetchJob(id: string): Promise<UploadJob> {
+  const res = await fetch(`/api/documents/jobs/${encodeURIComponent(id)}`);
   if (!res.ok) throw await failed(res);
   return res.json();
 }

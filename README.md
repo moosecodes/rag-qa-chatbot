@@ -55,7 +55,9 @@ python -m rag_chatbot eval                     # Power BI benchmark (needs power
 From the CLI, documents live in `DOCS_DIR` (default `documents/`), and the index mirrors that
 folder. In the web app, each user gets their own folder and index (see below).
 Uploading a file with an existing name replaces it. Each upload is parsed and embedded before
-it is saved, so a corrupt file or an API error never replaces a working document. Scanned PDFs
+it is saved, so a corrupt file or an API error never replaces a working document. In the web
+app, indexing runs in the background: the upload returns at once and the documents panel shows
+a progress bar per file (`GET /api/documents/jobs/{id}`). Scanned PDFs
 have no text layer and are rejected (run OCR first). Files copied into `DOCS_DIR` by hand are
 picked up by `python -m rag_chatbot ingest` or the next server start. Only new or changed
 files are re-embedded.
@@ -145,6 +147,7 @@ question ─► condense follow-up using chat history ─► top-k search ─►
 | `server/auth.py` | Google OpenID Connect (authorization code + PKCE) and signed session cookies |
 | `server/users.py` | Per-user workspaces: private document folder + Chroma collection per account |
 | `server/limits.py` | Per-IP sliding-window rate limiter and a daily USD budget |
+| `server/jobs.py` | Background indexing jobs for uploads, with per-file progress |
 | `frontend/` | React + TypeScript (Vite): streaming chat, citation chips, sources panel, documents panel |
 
 ## Evaluation
@@ -235,4 +238,4 @@ See [`docs/REVIEW_v0.0.1.md`](docs/REVIEW_v0.0.1.md) for the full baseline revie
 - [ ] Persistent rate-limit and budget store (Redis) for multi-instance deploys
 - [x] Upload your own documents (PDF, Word, Excel, ZIP)
 - [ ] OCR for scanned PDFs
-- [ ] Background indexing with progress for very large uploads
+- [x] Background indexing with per-file progress for large uploads

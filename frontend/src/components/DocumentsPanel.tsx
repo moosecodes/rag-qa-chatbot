@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
-import { ApiError, deleteDocument, fetchLibrary, uploadDocuments } from "../api";
-import type { LibraryState, UploadResult } from "../types";
+import { ApiError, deleteDocument, fetchJob, fetchLibrary, uploadDocuments } from "../api";
+import { jobFileFraction, jobFileLabel } from "../jobs";
+import type { LibraryState, UploadJob, UploadResult } from "../types";
+
+const POLL_MS = 700;
 
 interface Props {
   open: boolean;
@@ -25,18 +28,60 @@ const isSheet = (t: string) => t === "xlsx" || t === "xlsm" || t === "xls";
 
 export default function DocumentsPanel({ open, onClose, onChanged, email }: Props) {
   const [library, setLibrary] = useState<LibraryState | null>(null);
-  const [busy, setBusy] = useState(""); // "upload" or the name being removed
+  const [busy, setBusy] = useState(""); // "upload" (sending files) or the name being removed
+  const [jobs, setJobs] = useState<UploadJob[]>([]); // uploads being indexed in the background
   const [error, setError] = useState("");
   const [results, setResults] = useState<UploadResult[]>([]);
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
+  /** Add jobs we aren't following yet (e.g. after the panel is reopened mid-upload). */
+  const follow = useCallback((incoming: UploadJob[]) => {
+    setJobs((prev) => [...prev, ...incoming.filter((j) => !prev.some((p) => p.id === j.id))]);
+  }, []);
+
   const refresh = useCallback(() => {
     fetchLibrary()
-      .then(setLibrary)
+      .then((lib) => {
+        setLibrary(lib);
+        follow(lib.jobs ?? []);
+      })
       .catch((e) => setError(message(e)));
-  }, []);
+  }, [follow]);
+
+  // Follow running jobs until they finish, then show their results and refresh the library.
+  const running = jobs.filter((j) => j.state === "running").map((j) => j.id).join(",");
+  useEffect(() => {
+    if (!running) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const ids = running.split(",");
+      const updates = await Promise.all(ids.map((id) => fetchJob(id).catch(() => null)));
+      if (cancelled) return;
+      const finished: UploadJob[] = [];
+      setJobs((prev) =>
+        prev.flatMap((j) => {
+          const u = updates[ids.indexOf(j.id)];
+          if (u === undefined) return [j];
+          if (u === null || u.state === "done") {
+            if (u) finished.push(u);
+            return []; // done, or forgotten by the server (e.g. it restarted)
+          }
+          return [u];
+        }),
+      );
+      if (updates.some((u) => u === null || u.state === "done")) {
+        setResults((prev) => [...prev, ...finished.flatMap((j) => j.results)]);
+        refresh();
+        onChanged();
+      }
+    }, POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [jobs, running, refresh, onChanged]);
 
   useEffect(() => {
     if (!open) return;
@@ -75,8 +120,7 @@ export default function DocumentsPanel({ open, onClose, onChanged, email }: Prop
     try {
       const res = await uploadDocuments(ok);
       setLibrary(res);
-      setResults((prev) => [...prev, ...res.results]);
-      onChanged();
+      follow([res.job]);
     } catch (err) {
       setError(message(err));
     } finally {
@@ -164,7 +208,7 @@ export default function DocumentsPanel({ open, onClose, onChanged, email }: Prop
                 <i />
                 <i />
               </span>
-              Uploading and indexing… large files can take a minute.
+              Uploading…
             </p>
           ) : (
             <>
@@ -189,6 +233,36 @@ export default function DocumentsPanel({ open, onClose, onChanged, email }: Prop
             onChange={(e) => upload(e.target.files)}
           />
         </div>
+        {jobs.length > 0 && (
+          <ul className="jobs" aria-label="Indexing progress" aria-live="polite">
+            {jobs.flatMap((j) =>
+              j.files.map((f, i) => {
+                const frac = jobFileFraction(f);
+                return (
+                  <li key={`${j.id}-${i}`}>
+                    <div className="job-row">
+                      <strong title={f.name}>{f.name}</strong>
+                      <span className="muted">
+                        {f.current && f.current !== f.name ? `${f.current}: ` : ""}
+                        {jobFileLabel(f)}
+                      </span>
+                    </div>
+                    <div
+                      className={`job-bar${frac === null ? " is-indeterminate" : ""}`}
+                      role="progressbar"
+                      aria-label={`Indexing ${f.name}`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={frac === null ? undefined : Math.round(frac * 100)}
+                    >
+                      <span style={frac === null ? undefined : { width: `${frac * 100}%` }} />
+                    </div>
+                  </li>
+                );
+              }),
+            )}
+          </ul>
+        )}
         <p className="privacy-note">
           Signed in as <strong>{email}</strong>. Only this account can see and search these documents.
         </p>

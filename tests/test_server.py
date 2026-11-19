@@ -39,6 +39,30 @@ def login(client: TestClient, user: User) -> TestClient:
     return client
 
 
+class _Done:
+    """An upload's final outcome, shaped like the old synchronous response."""
+    def __init__(self, status_code: int, body: dict):
+        self.status_code, self._body = status_code, body
+
+    def json(self) -> dict:
+        return self._body
+
+
+def upload(client: TestClient, files: list, timeout: float = 30):
+    """POST files, then follow the indexing job until it finishes. Returns the raw response
+    if the upload was refused (401/403/413/...), else results plus the library state."""
+    r = client.post("/api/documents", files=files)
+    if r.status_code != 202:
+        return r
+    job = r.json()["job"]
+    end = time.monotonic() + timeout
+    while job["state"] != "done":
+        assert time.monotonic() < end, "indexing job did not finish"
+        time.sleep(0.02)
+        job = client.get(f"/api/documents/jobs/{job['id']}").json()
+    return _Done(200, {"results": job["results"], **client.get("/api/documents").json()})
+
+
 @pytest.fixture
 def make_client(settings, tmp_path):
     """(client, llm, registry). Web settings are pinned so a real .env can't leak in."""
@@ -89,7 +113,7 @@ def test_health_is_public_everything_else_needs_sign_in(make_client):
             r = getattr(client, method)(path)
             assert r.status_code == 401 and r.json()["detail"] == "Please sign in."
         assert client.post("/api/chat", json={"message": "hi"}).status_code == 401
-        assert client.post("/api/documents", files=[("files", ("a.pdf", b"x"))]).status_code == 401
+        assert upload(client, [("files", ("a.pdf", b"x"))]).status_code == 401
     assert llm.embed_calls == 0 and llm.chat_calls == []
 
 
@@ -320,7 +344,7 @@ def test_upload_list_chat_delete(make_client, tmp_path):
     with client:
         login(client, ALICE)
         assert client.get("/api/documents").json()["documents"] == []
-        r = client.post("/api/documents", files=[("files", ("gateway.docx", _docx(tmp_path)))])
+        r = upload(client, [("files", ("gateway.docx", _docx(tmp_path)))])
         assert r.status_code == 200
         body = r.json()
         assert body["results"][0]["status"] == "added" and body["used_bytes"] > 0
@@ -339,7 +363,7 @@ def test_users_cannot_see_each_others_documents(make_client, tmp_path):
     client, llm, registry = make_client(FakeLLM(["Alice's answer [1]."] * 5))
     with client:
         login(client, ALICE)
-        client.post("/api/documents", files=[("files", ("secret.docx", _docx(tmp_path)))])
+        upload(client, [("files", ("secret.docx", _docx(tmp_path)))])
 
         login(client, BOB)
         assert client.get("/api/documents").json()["documents"] == []
@@ -361,20 +385,20 @@ def test_per_user_document_and_storage_caps(make_client, tmp_path):
         login(client, ALICE)
         files = [("files", ("a.docx", _docx(tmp_path, name="a.docx"))),
                  ("files", ("b.docx", _docx(tmp_path, name="b.docx")))]
-        res = {r["name"]: r for r in client.post("/api/documents", files=files).json()["results"]}
+        res = {r["name"]: r for r in upload(client, files).json()["results"]}
         assert res["a.docx"]["status"] == "added"
         assert res["b.docx"]["status"] == "error" and "limit" in res["b.docx"]["message"]
         # replacing an existing document is allowed at the cap
-        r = client.post("/api/documents", files=[("files", ("a.docx", _docx(tmp_path)))])
+        r = upload(client, [("files", ("a.docx", _docx(tmp_path)))])
         assert r.json()["results"][0]["status"] == "replaced"
         login(client, BOB)  # caps are per user
-        r = client.post("/api/documents", files=[("files", ("b.docx", _docx(tmp_path)))])
+        r = upload(client, [("files", ("b.docx", _docx(tmp_path)))])
         assert r.json()["results"][0]["status"] == "added"
 
     client, _, _ = make_client(max_bytes=1000)
     with client:
         login(client, ALICE)
-        r = client.post("/api/documents", files=[("files", ("a.docx", _docx(tmp_path)))])
+        r = upload(client, [("files", ("a.docx", _docx(tmp_path)))])
         assert "storage limit" in r.json()["results"][0]["message"]
 
 
@@ -398,8 +422,7 @@ def test_upload_size_limit_checked_before_reading(make_client):
     client, llm, _ = make_client(max_upload_mb=1)
     with client:
         login(client, ALICE)
-        r = client.post("/api/documents",
-                        files=[("files", ("big.pdf", b"x" * (1024 * 1024 + 10)))])
+        r = upload(client, [("files", ("big.pdf", b"x" * (1024 * 1024 + 10)))])
     assert r.status_code == 413 and llm.embed_calls == 0
 
 
@@ -407,7 +430,7 @@ def test_upload_reports_bad_files_per_file(make_client, tmp_path):
     client, _, _ = make_client()
     with client:
         login(client, ALICE)
-        r = client.post("/api/documents", files=[
+        r = upload(client, [
             ("files", ("good.docx", _docx(tmp_path))),
             ("files", ("bad.pdf", b"not a pdf")),
             ("files", ("notes.txt", b"hello")),
@@ -506,7 +529,7 @@ def test_demo_guest_reads_shared_library_read_only(make_client, tmp_path):
         lib = client.get("/api/documents").json()
         assert lib["read_only"] is True
 
-        up = client.post("/api/documents", files=[("files", ("x.docx", _docx(tmp_path)))])
+        up = upload(client, [("files", ("x.docx", _docx(tmp_path)))])
         assert up.status_code == 403 and "read-only" in up.json()["detail"]
         assert client.delete("/api/documents/sample.docx").status_code == 403
 
@@ -519,7 +542,7 @@ def test_demo_and_user_libraries_are_separate(make_client, tmp_path):
     with client:
         login(client, ALICE)
         assert client.get("/api/documents").json()["documents"] == []  # demo docs not hers
-        client.post("/api/documents", files=[("files", ("mine.docx", _docx(tmp_path)))])
+        upload(client, [("files", ("mine.docx", _docx(tmp_path)))])
         client.post("/api/auth/demo")
         names = [d["name"] for d in client.get("/api/documents").json()["documents"]]
         assert names == ["sample.docx"]  # Alice's upload isn't in the demo
@@ -562,7 +585,7 @@ def test_original_file_is_served_only_from_own_library(make_client, tmp_path):
         login(client, ALICE)
         data = _docx(tmp_path)
         xlsx = write_xlsx(tmp_path / "t.xlsx", {"S": [["Plan", "Price"], ["Pro", 10]]}).read_bytes()
-        client.post("/api/documents", files=[("files", ("a b.docx", data)),
+        upload(client, [("files", ("a b.docx", data)),
                                              ("files", ("t.xlsx", xlsx))])
         r = client.get("/api/documents/a%20b.docx/file")
         assert r.status_code == 200 and r.content == data
@@ -600,7 +623,7 @@ def test_sources_carry_document_and_pdf_pages(make_client, tmp_path):
     client, _, _ = make_client(FakeLLM(["It connects local data [1]."]))
     with client:
         login(client, ALICE)
-        r = client.post("/api/documents", files=[("files", ("g.pdf", pdf.read_bytes()))])
+        r = upload(client, [("files", ("g.pdf", pdf.read_bytes()))])
         assert r.json()["results"][0]["status"] == "added", r.json()
         src = parse_sse(client.post("/api/chat", json={"message": "Personal Gateway local data"}
                                     ).text)[0]["sources"][0]
@@ -640,3 +663,68 @@ def test_ui_pages_get_a_content_security_policy(tmp_path, monkeypatch):
         assert "unsafe-eval" not in csp
         # API responses (including original files opened in a new tab) don't carry it
         assert "content-security-policy" not in client.get("/api/health").headers
+
+
+# ---------------------------------------------------------------- background indexing
+
+class GatedLLM(FakeLLM):
+    """Embedding blocks until the test opens the gate, so a job can be seen mid-flight."""
+    def __init__(self):
+        super().__init__()
+        import threading
+        self.gate, self.started = threading.Event(), threading.Event()
+
+    def embed(self, texts):
+        self.started.set()
+        assert self.gate.wait(10), "gate never opened"
+        return super().embed(texts)
+
+
+def test_upload_returns_at_once_and_reports_progress(make_client, tmp_path):
+    llm = GatedLLM()
+    client, _, _ = make_client(llm)
+    with client:
+        login(client, ALICE)
+        r = client.post("/api/documents", files=[("files", ("g.docx", _docx(tmp_path)))])
+        assert r.status_code == 202  # answered while embedding is still blocked
+        job = r.json()["job"]
+        assert llm.started.wait(5)
+        mid = client.get(f"/api/documents/jobs/{job['id']}").json()
+        assert mid["state"] == "running" and mid["files"][0]["state"] == "indexing"
+        assert mid["files"][0]["current"] == "g.docx" and mid["files"][0]["total"] > 0
+        # the library lists it as in progress, so a reopened panel keeps showing it
+        assert [j["id"] for j in client.get("/api/documents").json()["jobs"]] == [job["id"]]
+
+        login(client, BOB)  # someone else's job is invisible
+        assert client.get(f"/api/documents/jobs/{job['id']}").status_code == 404
+        assert client.get("/api/documents").json()["jobs"] == []
+
+        login(client, ALICE)
+        llm.gate.set()
+        end = time.monotonic() + 10
+        while (done := client.get(f"/api/documents/jobs/{job['id']}").json())["state"] != "done":
+            assert time.monotonic() < end
+            time.sleep(0.02)
+        f = done["files"][0]
+        assert f["done"] == f["total"] > 0 and done["results"][0]["status"] == "added"
+        assert client.get("/api/documents").json()["jobs"] == []
+
+
+def test_too_many_running_uploads_are_refused(make_client, tmp_path):
+    llm = GatedLLM()
+    client, _, _ = make_client(llm)
+    with client:
+        login(client, ALICE)
+        client.app.state.ctx.jobs.max_active_per_owner = 1
+        first = client.post("/api/documents", files=[("files", ("a.docx", _docx(tmp_path)))])
+        assert first.status_code == 202
+        second = client.post("/api/documents", files=[("files", ("b.docx", _docx(tmp_path)))])
+        assert second.status_code == 429 and "still being indexed" in second.json()["detail"]
+        llm.gate.set()
+
+
+def test_demo_guests_cannot_see_upload_jobs(make_client):
+    client, _, _ = make_client(demo_enabled=True)
+    with client:
+        login(client, User.guest())
+        assert client.get("/api/documents/jobs/anything").status_code in (401, 403)

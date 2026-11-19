@@ -21,6 +21,7 @@ import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable
 
 import chromadb
 from chromadb.config import Settings as ChromaSettings
@@ -32,9 +33,12 @@ logging.getLogger("chromadb.telemetry").setLevel(logging.CRITICAL)
 from .config import Settings
 from .hybrid import BM25, llm_rerank, rrf
 from .ingest import Chunk, DocumentError, chunk_pages, load_file, supported_files
+from .llm import LLMBackend
 
 log = logging.getLogger(__name__)
-from .llm import LLMBackend
+
+# on_embedded(done, total): chunks of the current document embedded so far.
+EmbedProgress = Callable[[int, int], None]
 
 
 @dataclass
@@ -140,7 +144,8 @@ class VectorStore:
             self.client.delete_collection(self.settings.collection_name)
         self._manifest_path.unlink(missing_ok=True)
 
-    def _upsert(self, chunks: list[Chunk], progress=print) -> None:
+    def _upsert(self, chunks: list[Chunk], progress=print,
+                on_embedded: EmbedProgress | None = None) -> None:
         col = self.collection
         bs = self.settings.embed_batch_size
         for i in range(0, len(chunks), bs):
@@ -152,8 +157,11 @@ class VectorStore:
                 documents=[c.text for c in batch],
                 metadatas=[c.metadata() for c in batch],
             )
+            done = min(i + bs, len(chunks))
             if progress:
-                progress(f"  embedded {min(i + bs, len(chunks))}/{len(chunks)} chunks")
+                progress(f"  embedded {done}/{len(chunks)} chunks")
+            if on_embedded:
+                on_embedded(done, len(chunks))
 
     def index_chunks(self, chunks: list[Chunk], progress=print) -> int:
         """Make the collection contain exactly `chunks` (stale chunks are deleted)."""
@@ -179,22 +187,27 @@ class VectorStore:
     def _ids_for(self, source: str) -> list[str]:
         return self.collection.get(where={"source": source}, include=[])["ids"]
 
-    def _replace_source(self, source: str, chunks: list[Chunk], progress=None) -> None:
+    def _replace_source(self, source: str, chunks: list[Chunk], progress=None,
+                        on_embedded: EmbedProgress | None = None) -> None:
         """Embed the new chunks first, then drop the old ones, so a failed embedding
         leaves the previous version of the document searchable."""
-        self._upsert(chunks, progress)
+        self._upsert(chunks, progress, on_embedded)
         keep = {c.id for c in chunks}
         stale = [i for i in self._ids_for(source) if i not in keep]
         if stale:
             self.collection.delete(ids=stale)
 
-    def add_document(self, path: Path, source: str | None = None, progress=None) -> dict:
+    def add_document(self, path: Path, source: str | None = None, progress=None,
+                     on_embedded: EmbedProgress | None = None) -> dict:
         """Index (or re-index) one file. `source` is the document name to store, when
-        `path` is a temporary copy. Returns the document's manifest entry."""
+        `path` is a temporary copy. `on_embedded(done, total)` reports chunks embedded so
+        far. Returns the document's manifest entry."""
         source = source or path.name
         n_pages, chunks = self.chunk_file(path, source)
+        if on_embedded:
+            on_embedded(0, len(chunks))
         with self.write_lock:
-            self._replace_source(source, chunks, progress)
+            self._replace_source(source, chunks, progress, on_embedded)
             entry = {"pages": n_pages, "chunks": len(chunks),
                      "tokens": sum(c.tokens for c in chunks), "indexed_at": _now()}
             m = self.read_manifest()

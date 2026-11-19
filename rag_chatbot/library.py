@@ -14,9 +14,10 @@ import tempfile
 import unicodedata
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Callable
 
 from .ingest import SUPPORTED_EXTS, DocumentError, extract_zip, is_supported, supported_files
-from .vectorstore import VectorStore
+from .vectorstore import EmbedProgress, VectorStore
 
 ACCEPTED_EXTS = SUPPORTED_EXTS | {".zip"}
 
@@ -97,9 +98,12 @@ class DocumentLibrary:
         return out
 
     # ------------------------------------------------------------------ write
-    def add(self, filename: str, data: bytes, progress=None) -> list[AddResult]:
+    def add(self, filename: str, data: bytes, progress=None,
+            on_file: Callable[[str], None] | None = None,
+            on_embedded: EmbedProgress | None = None) -> list[AddResult]:
         """Add one uploaded file (a ZIP expands to several). Never raises for a bad file:
-        problems are reported per file in the results."""
+        problems are reported per file in the results. on_file(name) is called as each
+        document starts and on_embedded(done, total) as its chunks are embedded."""
         name = safe_name(filename)
         if Path(name).suffix.lower() == ".zip":
             try:
@@ -109,14 +113,19 @@ class DocumentLibrary:
             if not members:
                 return [AddResult(name, "error",
                                   message="ZIP has no PDF, Word or Excel files")]
-            return [self._add_one(safe_name(m), b, progress, from_zip=name)
+            return [self._add_one(safe_name(m), b, progress, from_zip=name, on_file=on_file,
+                                  on_embedded=on_embedded)
                     for m, b in members]
-        return [self._add_one(name, data, progress)]
+        return [self._add_one(name, data, progress, on_file=on_file, on_embedded=on_embedded)]
 
     def add_path(self, path: Path, progress=None) -> list[AddResult]:
         return self.add(path.name, path.read_bytes(), progress)
 
-    def _add_one(self, name: str, data: bytes, progress, from_zip: str = "") -> AddResult:
+    def _add_one(self, name: str, data: bytes, progress, from_zip: str = "",
+                 on_file: Callable[[str], None] | None = None,
+                 on_embedded: EmbedProgress | None = None) -> AddResult:
+        if on_file:
+            on_file(name)
         if not is_supported(name):
             ext = Path(name).suffix or "(none)"
             return AddResult(name, "error", message=f"unsupported file type {ext}",
@@ -136,7 +145,8 @@ class DocumentLibrary:
             with self.store.write_lock:
                 if quota := self._quota_error(name, len(data)):
                     return AddResult(name, "error", message=quota, from_zip=from_zip)
-                entry = self.store.add_document(tmp, source=name, progress=progress)
+                entry = self.store.add_document(tmp, source=name, progress=progress,
+                                                on_embedded=on_embedded)
                 os.replace(tmp, final)
                 self.store.finalize_document(final)
         except DocumentError as e:

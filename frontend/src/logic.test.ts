@@ -3,6 +3,7 @@ import { toHistory } from "./api";
 import { matchedItems, normalize, pageText, passageWindows, scorePage, searchOrder } from "./pdfMatch";
 import { citationNumber, citedSources, linkCitations } from "./citations";
 import { SSEParser } from "./sse";
+import { jobFileFraction, jobFileLabel } from "./jobs";
 import type { ChatMessage } from "./types";
 
 describe("SSEParser", () => {
@@ -92,5 +93,22 @@ describe("pdfMatch", () => {
     expect(searchOrder(6, 4)).toEqual([4, 3, 5, 2, 6, 1]);
     expect(searchOrder(3, null)).toEqual([1, 2, 3]);
     expect(searchOrder(3, 99)[0]).toBe(3);
+  });
+});
+
+
+describe("upload progress labels", () => {
+  const f = (state: "queued" | "indexing" | "done", done = 0, total = 0) =>
+    ({ name: "a.pdf", state, current: "a.pdf", done, total });
+  it("describes each stage", () => {
+    expect(jobFileLabel(f("queued"))).toBe("Waiting…");
+    expect(jobFileLabel(f("indexing"))).toBe("Reading the document…");
+    expect(jobFileLabel(f("indexing", 1200, 4000))).toBe("Embedding 1,200 / 4,000 chunks");
+    expect(jobFileLabel(f("done", 4000, 4000))).toBe("Done");
+  });
+  it("is indeterminate until the chunk count is known", () => {
+    expect(jobFileFraction(f("indexing"))).toBeNull();
+    expect(jobFileFraction(f("indexing", 50, 200))).toBe(0.25);
+    expect(jobFileFraction(f("done"))).toBe(1);
   });
 });
