@@ -5,8 +5,10 @@
 
 **Live:** https://rag-chatbot.moosecodes.net
 
-<!-- Demo GIF: record upload -> question -> click a citation, save as docs/demo.gif, then
-     replace this comment with: ![Demo](docs/demo.gif) -->
+![Try the demo, ask a suggested question, get a cited answer, open the cited passage highlighted in the PDF](docs/demo.gif)
+
+*The public demo: a suggested question, a streamed answer with a citation, and the cited
+passage opened and highlighted in the original PDF.*
 
 A retrieval-augmented chatbot that answers questions from documents you upload: PDFs, Word
 (.docx, .doc), Excel (.xlsx, .xlsm, .xls), or ZIP archives of them. Every answer cites its
