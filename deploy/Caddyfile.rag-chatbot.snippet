@@ -1,14 +1,19 @@
-# Site block to add alongside the existing one in a Caddy that already owns :80/:443.
+# This app's site file for the droplet edge: a standalone Caddy (container edge-caddy-1,
+# installed in /opt/edge, host networking, owns :80/:443) that imports
+# /opt/caddy-sites/*.caddy, one file per app. Install this file as
+# /opt/caddy-sites/rag-chatbot.caddy, then validate and apply it:
+#   sudo docker exec edge-caddy-1 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+#   sudo docker exec edge-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
 # Caddy replaces any client-sent X-Forwarded-For, so the app's per-IP limit sees real IPs.
 # The upstream is where docker-compose.yml publishes the app (BIND_ADDR:HOST_PORT); on the
-# production droplet that is the gateway of the Caddy container's Docker network.
+# production droplet that is 127.0.0.1:8090, reachable because the edge uses host networking.
 rag-chatbot.moosecodes.net {
     encode zstd gzip
     header {
         Strict-Transport-Security "max-age=31536000"
         -Server
     }
-    reverse_proxy 172.30.77.1:8090 {
+    reverse_proxy 127.0.0.1:8090 {
         flush_interval -1    # stream answer tokens immediately (SSE)
     }
 }

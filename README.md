@@ -305,9 +305,21 @@ docker compose up -d --build                   # serves on 127.0.0.1:8080
 
 The container trusts `X-Forwarded-For` (`TRUST_PROXY_HEADERS=true`) for the per-IP sign-in
 rate limit, so it must only be reachable through a reverse proxy that overwrites that header.
-`docker-compose.yml` binds to `127.0.0.1` by default; set `BIND_ADDR` / `HOST_PORT` when the
-proxy runs in a Docker network. [`deploy/Caddyfile.rag-chatbot.snippet`](deploy/Caddyfile.rag-chatbot.snippet)
-is a Caddy site block with HTTPS and unbuffered streaming.
+`docker-compose.yml` binds to `127.0.0.1` by default; `BIND_ADDR` and `HOST_PORT` in `.env`
+choose the interface and port.
+
+On the production droplet, a standalone Caddy called the droplet edge (installed in
+`/opt/edge`, container `edge-caddy-1`) owns ports 80 and 443 and uses host networking. It
+imports `/opt/caddy-sites/*.caddy`, and each app owns its own file there. This app listens on
+`127.0.0.1:8090` (`BIND_ADDR=127.0.0.1`, `HOST_PORT=8090` in `/opt/rag-qa-chatbot/.env`), and
+its site file is [`deploy/Caddyfile.rag-chatbot.snippet`](deploy/Caddyfile.rag-chatbot.snippet),
+installed as `/opt/caddy-sites/rag-chatbot.caddy`: HTTPS, and unbuffered streaming for the
+answers. To apply a change to the site file, validate it and then reload the edge:
+
+```bash
+sudo docker exec edge-caddy-1 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+sudo docker exec edge-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+```
 
 ### Releases deploy themselves
 

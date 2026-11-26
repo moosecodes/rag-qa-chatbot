@@ -1,8 +1,11 @@
 # Self-hosted deploy behind a reverse proxy.
 #   docker compose up -d --build
 # The app trusts X-Forwarded-For, so it must only be reachable through the proxy that sets
-# it. BIND_ADDR picks the interface: 127.0.0.1 for a proxy on the host, or a Docker bridge
-# gateway (e.g. 172.30.77.1) when the proxy is itself a container on that bridge.
+# it. BIND_ADDR picks the interface: 127.0.0.1 (the default) for a proxy on the host or a
+# proxy container with host networking. The production droplet uses 127.0.0.1 with
+# HOST_PORT=8090, because its edge Caddy (edge-caddy-1) runs with host networking; see
+# deploy/Caddyfile.rag-chatbot.snippet. Bind to a Docker bridge gateway instead only if your
+# proxy is a container on that bridge.
 services:
   app:
     build: .
