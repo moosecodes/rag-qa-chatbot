@@ -57,7 +57,7 @@ jobs:
             "$DEPLOY_USER@$DEPLOY_HOST" bash -s -- "$TAG" "$APP_DIR" <<'REMOTE'
           set -euo pipefail
           tag="$1"; cd "$2"
-          git fetch --prune --tags origin
+          git fetch --prune --tags --force origin   # GitHub's tags win over stale local ones
           git checkout -B main "refs/tags/$tag"   # main = the tag, so a later `git pull` still works
           git log --oneline -1
           docker compose up -d --build
