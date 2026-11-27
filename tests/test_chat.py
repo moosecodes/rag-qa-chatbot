@@ -1,3 +1,4 @@
+import httpx
 import openai
 import pytest
 
@@ -40,7 +41,7 @@ def test_off_topic_refuses_without_calling_llm(make_bot):
 
 def test_llm_failure_does_not_crash(make_bot):
     """v0.0.1 raised NameError on `response.usage` whenever the API call failed."""
-    err = openai.APIConnectionError(request=None)  # type: ignore[arg-type]
+    err = openai.APIConnectionError(request=httpx.Request("POST", "https://api.openai.com/v1/chat/completions"))
     bot, _ = make_bot(FakeLLM(fail_chat=err))
     res = bot.ask("What does the Personal Gateway do?")
     assert res.error and "APIConnectionError" in res.error
@@ -117,7 +118,7 @@ def test_stream_refusal_emits_text_without_llm(make_bot):
 
 
 def test_midstream_failure_keeps_partial_answer(make_bot):
-    err = openai.APIConnectionError(request=None)  # type: ignore[arg-type]
+    err = openai.APIConnectionError(request=httpx.Request("POST", "https://api.openai.com/v1/chat/completions"))
     bot, _ = make_bot(FakeLLM(["one two three four five"], fail_midstream=err))
     done = list(bot.ask_stream("What does the Personal Gateway do?"))[-1]
     assert done["answer"].startswith("one two")
